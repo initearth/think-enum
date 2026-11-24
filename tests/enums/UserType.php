@@ -2,7 +2,7 @@
 
 namespace app\enums;
 
-use youvision\enum\think\support\traits\EnumEnhance;
+use Initearth\enum\think\support\traits\EnumEnhance;
 
 enum UserType: int
 {

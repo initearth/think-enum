@@ -1,8 +1,8 @@
 <?php
 
-namespace youvision\enum\think\support\enums;
+namespace Initearth\enum\think\support\enums;
 
-use youvision\enum\think\support\traits\EnumEnhance;
+use Initearth\enum\think\support\traits\EnumEnhance;
 
 enum HttpStatusCode: int
 {

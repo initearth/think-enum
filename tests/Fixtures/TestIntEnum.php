@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace youvision\enum\think\tests\Fixtures;
+namespace Initearth\enum\think\tests\Fixtures;
 
-use youvision\enum\think\support\traits\EnumEnhance;
+use Initearth\enum\think\support\traits\EnumEnhance;
 
 enum TestIntEnum: int
 {

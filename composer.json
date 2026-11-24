@@ -1,5 +1,5 @@
 {
-  "name": "youvision/think-enum",
+  "name": "initearth/think-enum",
   "description": "基于 ThinkPHP 8 的枚举增强工具，更方便地在项目中定义并使用枚举",
   "keywords": ["php", "enum", "thinkphp", "thinkphp8"],
   "license": "MIT",
@@ -17,7 +17,7 @@
   },
   "autoload": {
     "psr-4": {
-      "youvision\\enum\\think\\": "src/"
+      "Initearth\\enum\\think\\": "src/"
     }
   },
   "scripts": {

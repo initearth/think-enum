@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace youvision\enum\think\tests;
+namespace Initearth\enum\think\tests;
 
 use PHPUnit\Framework\TestCase;
-use youvision\enum\think\support\enums\HttpStatusCode;
-use youvision\enum\think\tests\Fixtures\TestIntEnum;
-use youvision\enum\think\tests\Fixtures\TestStringEnum;
+use Initearth\enum\think\support\enums\HttpStatusCode;
+use Initearth\enum\think\tests\Fixtures\TestIntEnum;
+use Initearth\enum\think\tests\Fixtures\TestStringEnum;
 
 final class EnumEnhanceTest extends TestCase
 {

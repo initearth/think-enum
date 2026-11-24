@@ -16,7 +16,7 @@ PHP 8.1+ 内置了原生枚举（Enums）支持，更多信息可参考：[PHP �
 环境要求：PHP 8.1+，ThinkPHP 8+
 
 ```shell
-composer require youvision/think-enum
+composer require initearth/think-enum
 ```
 
 ## 常规使用
@@ -28,7 +28,7 @@ composer require youvision/think-enum
 
 namespace app\enums;
 
-use youvision\enum\think\support\traits\EnumEnhance;
+use Initearth\enum\think\support\traits\EnumEnhance;
 
 enum UserType: int
 {
@@ -145,7 +145,7 @@ UserType::toSelectArray('enums'); // 读取 lang/{langset}/enums.php
 包内提供常用枚举，可直接使用：
 
 ```php
-use youvision\enum\think\support\enums\HttpStatusCode;
+use Initearth\enum\think\support\enums\HttpStatusCode;
 
 HttpStatusCode::HTTP_OK;        // 枚举实例，value 为 200
 HttpStatusCode::HTTP_NOT_FOUND; // 枚举实例，value 为 404

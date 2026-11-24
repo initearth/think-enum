@@ -1,6 +1,6 @@
 <?php
 
-namespace youvision\enum\think\support\traits;
+namespace Initearth\enum\think\support\traits;
 
 use think\facade\Lang;
 
