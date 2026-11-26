@@ -1,11 +1,12 @@
 <?php
 
-use app\enums\UserType;
+declare(strict_types=1);
+
+use Initearth\enum\think\tests\Fixtures\TestStringEnum;
 
 return [
-    UserType::class => [
-        UserType::ADMINISTRATOR->value => '管理员',
-        UserType::MODERATOR->value     => '主持人',
-        UserType::SUBSCRIBER->value    => '订阅用户',
+    'enums' => [
+        strtolower(TestStringEnum::class . '.' . TestStringEnum::ACTIVE->value)   => '激活',
+        strtolower(TestStringEnum::class . '.' . TestStringEnum::INACTIVE->value) => '停用',
     ],
 ];

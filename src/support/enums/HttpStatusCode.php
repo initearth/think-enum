@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Initearth\enum\think\support\enums;
 
 use Initearth\enum\think\support\traits\EnumEnhance;

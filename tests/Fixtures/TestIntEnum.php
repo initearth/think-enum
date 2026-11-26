@@ -17,9 +17,9 @@ enum TestIntEnum: int
     protected function translate(string $key): ?string
     {
         return [
-            self::class . '.0' => '管理员',
-            self::class . '.1' => '主持人',
-            self::class . '.2' => '订阅用户',
+            'enums.' . strtolower(self::class . '.0') => '管理员',
+            'enums.' . strtolower(self::class . '.1') => '主持人',
+            'enums.' . strtolower(self::class . '.2') => '订阅用户',
         ][$key] ?? null;
     }
 }

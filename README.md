@@ -2,7 +2,7 @@
 
 基于 ThinkPHP 8 的 PHP 枚举增强工具，通过合理地定义枚举使代码更加规范、易读、易维护。
 
-PHP 8.1+ 内置了原生枚举（Enums）支持，更多信息可参考：[PHP 枚举文档](https://www.php.net/manual/zh/language.enumerations.php)。
+PHP 8.3+ 内置了原生枚举（Enums）支持，更多信息可参考：[PHP 枚举文档](https://www.php.net/manual/zh/language.enumerations.php)。
 
 ## 概览
 
@@ -13,7 +13,7 @@ PHP 8.1+ 内置了原生枚举（Enums）支持，更多信息可参考：[PHP �
 
 ## 安装
 
-环境要求：PHP 8.1+，ThinkPHP 8+
+环境要求：PHP 8.3+，ThinkPHP 8+
 
 ```shell
 composer require initearth/think-enum
@@ -116,7 +116,16 @@ $array = UserType::toSelectArray(); // 支持多语言配置
 
 ## 多语言描述
 
-在应用语言目录（如 `lang/zh-cn/`）下创建 `enums.php` 文件，以枚举类名作为键，枚举值对应描述：
+先开启 ThinkPHP 的语言分组支持：
+
+```php
+// config/lang.php
+return [
+    'allow_group' => true,
+];
+```
+
+然后在应用语言目录（如 `lang/zh-cn/`）下创建 `enums.php` 文件，以分组名作为第一层键，以「枚举类名.枚举值」作为第二层键：
 
 ```php
 <?php
@@ -124,20 +133,21 @@ $array = UserType::toSelectArray(); // 支持多语言配置
 use app\enums\UserType;
 
 return [
-    UserType::class => [
-        UserType::ADMINISTRATOR->value => '管理员',
-        UserType::MODERATOR->value     => '主持人',
-        UserType::SUBSCRIBER->value    => '订阅用户',
+    'enums' => [
+        strtolower(UserType::class . '.' . UserType::ADMINISTRATOR->value) => '管理员',
+        strtolower(UserType::class . '.' . UserType::MODERATOR->value)     => '主持人',
+        strtolower(UserType::class . '.' . UserType::SUBSCRIBER->value)    => '订阅用户',
     ],
 ];
 ```
 
 调用 `description()`、`toArray()` 或 `toSelectArray()` 时，会依据当前语言集自动读取对应语言包中的描述；未配置时返回根据枚举 name 生成的默认描述。
 
-可通过 `$localizationGroup` 参数指定语言分组文件名，默认为 `enums`：
+可通过 `$localizationGroup` 参数指定语言分组，默认为 `enums`：
 
 ```php
-UserType::toSelectArray('enums'); // 读取 lang/{langset}/enums.php
+UserType::toSelectArray('enums');   // 读取 lang/{langset}/enums.php 中的 enums 分组
+UserType::toSelectArray('custom');  // 读取 lang/{langset}/custom.php 中的 custom 分组
 ```
 
 ## 内置枚举

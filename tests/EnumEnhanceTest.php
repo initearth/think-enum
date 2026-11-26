@@ -96,8 +96,26 @@ final class EnumEnhanceTest extends TestCase
 
     public function testDescriptionFallback(): void
     {
-        self::assertSame('Active', TestStringEnum::ACTIVE->description());
         self::assertSame('Httpok', HttpStatusCode::HTTP_OK->description());
+    }
+
+    public function testDescriptionWithRealLangFacade(): void
+    {
+        self::assertSame('激活', TestStringEnum::ACTIVE->description());
+        self::assertSame('已启用', TestStringEnum::ACTIVE->description('custom'));
+    }
+
+    public function testToArrayWithRealLangFacade(): void
+    {
+        self::assertSame([
+            ['name' => 'ACTIVE', 'value' => 'active', 'description' => '激活'],
+            ['name' => 'INACTIVE', 'value' => 'inactive', 'description' => '停用'],
+        ], TestStringEnum::toArray());
+
+        self::assertSame([
+            'active'   => '已启用',
+            'inactive' => 'Inactive',
+        ], TestStringEnum::toSelectArray('custom'));
     }
 
     public function testToArray(): void
