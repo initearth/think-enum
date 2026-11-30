@@ -9,7 +9,10 @@ use think\Container;
 use Initearth\enum\think\support\enums\HttpStatusCode;
 use Initearth\enum\think\tests\Fixtures\AmbiguousGuessEnum;
 use Initearth\enum\think\tests\Fixtures\CaseSensitiveValueEnum;
+use Initearth\enum\think\tests\Fixtures\ConstAliasEnum;
 use Initearth\enum\think\tests\Fixtures\CoreOnlyEnum;
+use Initearth\enum\think\tests\Fixtures\CustomKeyEnum;
+use Initearth\enum\think\tests\Fixtures\DuplicateStringValueEnum;
 use Initearth\enum\think\tests\Fixtures\DuplicateValueEnum;
 use Initearth\enum\think\tests\Fixtures\EmptyTranslationEnum;
 use Initearth\enum\think\tests\Fixtures\LegacyKeyEnum;
@@ -278,5 +281,41 @@ final class EnumEnhanceTest extends TestCase
     public function testGuessPrefersNameOverValue(): void
     {
         self::assertSame(AmbiguousGuessEnum::VALUE, AmbiguousGuessEnum::tryGuess('VALUE'));
+    }
+
+    public function testDeprecatedNameAndValueMethods(): void
+    {
+        self::assertSame('MODERATOR', TestIntEnum::MODERATOR->name());
+        self::assertSame(1, TestIntEnum::MODERATOR->value());
+    }
+
+    public function testCustomTranslateKeyExample(): void
+    {
+        self::assertSame('启用', CustomKeyEnum::ACTIVE->description());
+    }
+
+    public function testStringDuplicateValueIsAmbiguousInBothDirections(): void
+    {
+        self::assertTrue(DuplicateStringValueEnum::hasAmbiguousValue('1'));
+        self::assertTrue(DuplicateStringValueEnum::hasAmbiguousValue(1));
+        self::assertTrue(DuplicateStringValueEnum::hasAmbiguousValue('01'));
+        self::assertFalse(DuplicateStringValueEnum::hasValue('1'));
+        self::assertFalse(DuplicateStringValueEnum::hasValue(1, false));
+        self::assertFalse(DuplicateStringValueEnum::hasValue('01', false));
+        self::assertNull(DuplicateStringValueEnum::tryFromValue(1));
+    }
+
+    public function testConstantAliasIsNotTreatedAsCaseName(): void
+    {
+        self::assertFalse(ConstAliasEnum::hasName('ALIAS'));
+        self::assertNull(ConstAliasEnum::tryFromName('ALIAS'));
+        self::assertNull(ConstAliasEnum::tryGuess('ALIAS'));
+
+        try {
+            ConstAliasEnum::fromName('ALIAS');
+            self::fail('Expected a ValueError for constant alias.');
+        } catch (\ValueError $error) {
+            self::assertStringContainsString('not a valid backing name', $error->getMessage());
+        }
     }
 }

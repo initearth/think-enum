@@ -139,7 +139,7 @@ trait EnumEnhanceCore
     public static function hasValue(int|string $value, bool $strict = true): bool
     {
         $index = self::index();
-        if (self::isAmbiguous($index['duplicateValues'], $value)) {
+        if (self::isAmbiguous($index['values'], $value)) {
             return false;
         }
 
@@ -150,16 +150,15 @@ trait EnumEnhanceCore
 
     public static function hasAmbiguousValue(int|string $value): bool
     {
-        return self::isAmbiguous(self::index()['duplicateValues'], $value);
+        return self::isAmbiguous(self::index()['values'], $value);
     }
 
     public static function tryFromName(string $name): ?static
     {
         self::assertSupported();
 
-        if (defined(static::class . '::' . $name)) {
-            $case = static::{$name};
-            if ($case instanceof static) {
+        foreach (static::cases() as $case) {
+            if ($case->name === $name) {
                 return $case;
             }
         }
@@ -170,7 +169,7 @@ trait EnumEnhanceCore
     public static function tryFromValue(int|string $value): ?static
     {
         $index = self::index();
-        if (self::isAmbiguous($index['duplicateValues'], $value)) {
+        if (self::isAmbiguous($index['values'], $value)) {
             return null;
         }
 
@@ -195,7 +194,7 @@ trait EnumEnhanceCore
     public static function fromValue(int|string $value): static
     {
         $index = self::index();
-        if (self::isAmbiguous($index['duplicateValues'], $value)) {
+        if (self::isAmbiguous($index['values'], $value)) {
             throw self::duplicateValueError($value);
         }
 
@@ -213,7 +212,7 @@ trait EnumEnhanceCore
         }
 
         $index = self::index();
-        if (self::isAmbiguous($index['duplicateValues'], $key)) {
+        if (self::isAmbiguous($index['values'], $key)) {
             throw self::duplicateValueError($key);
         }
 
@@ -321,15 +320,19 @@ trait EnumEnhanceCore
     }
 
     /**
-     * @param array<string, int|string> $duplicateValues
+     * @param list<int|string> $values
      */
-    private static function isAmbiguous(array $duplicateValues, int|string $value): bool
+    private static function isAmbiguous(array $values, int|string $value): bool
     {
-        if (isset($duplicateValues[self::valueKey($value)])) {
-            return true;
+        $matches = 0;
+        foreach ($values as $caseValue) {
+            // 与 hasValue(false) 的宽松比较保持一致
+            if ($caseValue == $value && ++$matches > 1) {
+                return true;
+            }
         }
 
-        return is_string($value) && is_numeric($value) && isset($duplicateValues['i:' . $value]);
+        return false;
     }
 
     private static function duplicateValueError(int|string $value): \ValueError

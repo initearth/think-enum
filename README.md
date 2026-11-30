@@ -32,7 +32,7 @@ enum Status: string
 
     protected function translate(string $key): ?string
     {
-        return ['status.active' => '启用'][$key] ?? null;
+        return str_ends_with($key, ':active') ? '启用' : null;
     }
 }
 
@@ -60,7 +60,7 @@ enum UserType: int
 }
 ```
 
-枚举必须是 `int` 或 `string` backed（`enum X: int|string`）；unit enum 不受支持。枚举值应保持唯一；重复值会在 `fromValue()` 与 `toSelectArray()` 中抛出明确异常。ThinkPHP 项目使用 `EnumEnhance`，其他项目使用 `EnumEnhanceCore`。
+枚举必须是 `int` 或 `string` backed（`enum X: int|string`）；unit enum 不受支持。枚举值应保持唯一；重复值会在 `fromValue()`、`guess()` 与 `toSelectArray()` 中抛出明确异常。ThinkPHP 项目使用 `EnumEnhance`，其他项目使用 `EnumEnhanceCore`。
 
 ### 基础取值
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Initearth\enum\think\support\traits;
 
+use think\Container;
 use think\facade\Lang;
 
 /**
@@ -20,15 +21,11 @@ trait EnumEnhance
      */
     protected function translate(string $key): ?string
     {
-        if (!class_exists(Lang::class)) {
+        if (!class_exists(Lang::class) || !Container::getInstance()->has('lang')) {
             return null;
         }
 
-        try {
-            $value = Lang::get($key);
-        } catch (\Throwable) {
-            return null;
-        }
+        $value = Lang::get($key);
 
         return is_string($value) && $value !== $key ? $value : null;
     }

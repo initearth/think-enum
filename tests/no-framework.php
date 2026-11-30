@@ -11,6 +11,11 @@ enum NoFrameworkEnum: string
     case ACTIVE = 'active';
 }
 
+if (class_exists(\think\facade\Lang::class)) {
+    fwrite(STDERR, "ThinkPHP must not be installed for this smoke test\n");
+    exit(1);
+}
+
 $description = NoFrameworkEnum::ACTIVE->description();
 
 if ($description !== 'Active') {
