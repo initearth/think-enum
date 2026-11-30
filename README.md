@@ -2,7 +2,7 @@
 
 PHP 枚举增强工具，通过合理地定义枚举使代码更加规范、易读、易维护；默认提供 ThinkPHP 8 语言包适配器。
 
-本项目要求 PHP 8.4+；原生枚举自 PHP 8.1 起提供，更多信息可参考：[PHP 枚举文档](https://www.php.net/manual/zh/language.enumerations.php)。
+本项目要求 PHP 8.4+：原生枚举自 PHP 8.1 起提供，而本项目使用了 `array_find()` / `array_any()` 与 `#[\Deprecated]` 等 PHP 8.4 特性。更多信息可参考：[PHP 枚举文档](https://www.php.net/manual/zh/language.enumerations.php)。
 
 ## 概览
 
@@ -84,7 +84,7 @@ UserType::hasName('MODERATOR'); // true
 UserType::hasName('ADMIN');     // false
 ```
 
-`hasValue()` 默认严格匹配类型；`hasName()` 的两种模式都区分大小写，`$strict=false` 仅保留历史实现。如需旧版宽松值比较，可传入第二个参数 `false`，例如 `hasValue('1', false)`。重复 backing value 属于歧义值：`hasValue()` 返回 `false`，可用 `hasAmbiguousValue()` 单独判断。
+`hasValue()` 默认严格匹配类型；`hasName()` 的两种模式都区分大小写，`$strict=false` 仅保留历史实现。`hasValue($value, false)` 使用宽松比较，但取值 API（`fromValue()` / `tryFromValue()` / `guess()`）始终严格匹配类型，因此宽松校验通过的值未必能实例化。当前模式下的歧义值返回 `false`；`hasAmbiguousValue($value, $strict = true)` 可分别检查严格重复值与宽松比较命中多个 case。
 
 ### 枚举实例化
 
@@ -110,7 +110,7 @@ UserType::tryGuess('NOT_EXIST');    // null
 
 `guess()` / `tryGuess()` 优先按 name 匹配，再按 value 匹配；若某个字符串值恰好等于另一个 case 的 name，name 优先。
 
-为兼容旧版本，trait 仍保留 `name()` 与 `value()` 方法，但已标记为废弃，建议使用原生属性。
+为兼容旧版本，trait 仍保留 `name()` 与 `value()` 方法，并已使用 PHP 8.4 原生 `#[\Deprecated]` 属性标记，调用时会触发 `E_USER_DEPRECATED`；建议使用原生属性。
 
 ### 枚举比较
 

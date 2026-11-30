@@ -182,6 +182,20 @@ final class EnumEnhanceTest extends TestCase
         self::assertSame([1 => 'One', '01' => 'Lead'], NumericStringEnum::toSelectArray());
     }
 
+    public function testNumericStringValuesRemainAddressable(): void
+    {
+        self::assertSame(NumericStringEnum::ONE, NumericStringEnum::fromValue('1'));
+        self::assertSame(NumericStringEnum::LEAD, NumericStringEnum::fromValue('01'));
+        self::assertSame(NumericStringEnum::ONE, NumericStringEnum::tryFromValue('1'));
+        self::assertSame(NumericStringEnum::LEAD, NumericStringEnum::tryFromValue('01'));
+        self::assertTrue(NumericStringEnum::hasValue('1'));
+        self::assertTrue(NumericStringEnum::hasValue('01'));
+        self::assertFalse(NumericStringEnum::hasAmbiguousValue('1'));
+        self::assertTrue(NumericStringEnum::hasAmbiguousValue('1', false));
+        self::assertSame(NumericStringEnum::ONE, NumericStringEnum::guess('1'));
+        self::assertSame(NumericStringEnum::LEAD, NumericStringEnum::guess('01'));
+    }
+
     public function testDescriptionKeepsValueCase(): void
     {
         self::assertSame('草稿', CaseSensitiveValueEnum::DRAFT->description());
@@ -263,8 +277,8 @@ final class EnumEnhanceTest extends TestCase
     {
         $this->assertUnitEnumRejected(static fn() => UnitEnumFixture::tryFromName('X'));
         $this->assertUnitEnumRejected(static fn() => UnitEnumFixture::X->description());
-        $this->assertUnitEnumRejected(static fn() => UnitEnumFixture::X->value());
-        $this->assertUnitEnumRejected(static fn() => UnitEnumFixture::X->name());
+        $this->assertUnitEnumRejected(static fn() => @UnitEnumFixture::X->value());
+        $this->assertUnitEnumRejected(static fn() => @UnitEnumFixture::X->name());
         $this->assertUnitEnumRejected(static fn() => UnitEnumFixture::names());
     }
 
@@ -285,8 +299,27 @@ final class EnumEnhanceTest extends TestCase
 
     public function testDeprecatedNameAndValueMethods(): void
     {
-        self::assertSame('MODERATOR', TestIntEnum::MODERATOR->name());
-        self::assertSame(1, TestIntEnum::MODERATOR->value());
+        $deprecations = [];
+        set_error_handler(static function (int $errno, string $errstr) use (&$deprecations): bool {
+            if ($errno !== E_USER_DEPRECATED) {
+                return false;
+            }
+
+            $deprecations[] = $errstr;
+
+            return true;
+        });
+
+        try {
+            self::assertSame('MODERATOR', TestIntEnum::MODERATOR->name());
+            self::assertSame(1, TestIntEnum::MODERATOR->value());
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertCount(2, $deprecations);
+        self::assertStringContainsString('$name', $deprecations[0]);
+        self::assertStringContainsString('$value', $deprecations[1]);
     }
 
     public function testCustomTranslateKeyExample(): void
@@ -297,12 +330,14 @@ final class EnumEnhanceTest extends TestCase
     public function testStringDuplicateValueIsAmbiguousInBothDirections(): void
     {
         self::assertTrue(DuplicateStringValueEnum::hasAmbiguousValue('1'));
-        self::assertTrue(DuplicateStringValueEnum::hasAmbiguousValue(1));
-        self::assertTrue(DuplicateStringValueEnum::hasAmbiguousValue('01'));
+        self::assertFalse(DuplicateStringValueEnum::hasAmbiguousValue(1));
+        self::assertTrue(DuplicateStringValueEnum::hasAmbiguousValue(1, false));
+        self::assertTrue(DuplicateStringValueEnum::hasAmbiguousValue('01', false));
         self::assertFalse(DuplicateStringValueEnum::hasValue('1'));
+        self::assertFalse(DuplicateStringValueEnum::hasValue(1));
         self::assertFalse(DuplicateStringValueEnum::hasValue(1, false));
         self::assertFalse(DuplicateStringValueEnum::hasValue('01', false));
-        self::assertNull(DuplicateStringValueEnum::tryFromValue(1));
+        self::assertNull(DuplicateStringValueEnum::tryFromValue('1'));
     }
 
     public function testConstantAliasIsNotTreatedAsCaseName(): void

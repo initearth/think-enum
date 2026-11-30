@@ -21,6 +21,7 @@ trait EnumEnhanceCore
     /**
      * @deprecated 请直接使用枚举原生只读属性 $name
      */
+    #[\Deprecated(message: '请直接使用枚举原生只读属性 $name', since: '2.0')]
     public function name(): string
     {
         self::assertSupported();
@@ -31,6 +32,7 @@ trait EnumEnhanceCore
     /**
      * @deprecated 请直接使用枚举原生只读属性 $value
      */
+    #[\Deprecated(message: '请直接使用枚举原生只读属性 $value', since: '2.0')]
     public function value(): int|string
     {
         self::assertSupported();
@@ -101,7 +103,7 @@ trait EnumEnhanceCore
     {
         self::assertSupported();
 
-        return in_array($this, $enums, true);
+        return array_any($enums, fn(self $enum): bool => $this === $enum);
     }
 
     /**
@@ -129,47 +131,45 @@ trait EnumEnhanceCore
 
         return $strict
             ? isset($index['byName'][$name])
-            : in_array($name, $index['names'], false);
+            : array_any($index['names'], static fn(string $item): bool => $item === $name);
     }
 
     /**
      * 默认严格匹配类型；$strict=false 保留旧版宽松比较，可能把 '1' 当作 1。
-     * 歧义值（重复 backing value）始终返回 false，可用 hasAmbiguousValue() 单独判断。
+     * 当前模式下的歧义值始终返回 false，可用 hasAmbiguousValue() 单独判断。
      */
     public static function hasValue(int|string $value, bool $strict = true): bool
     {
         $index = self::index();
-        if (self::isAmbiguous($index['values'], $value)) {
+        if (self::isAmbiguous($index, $value, $strict)) {
             return false;
         }
 
         return $strict
             ? isset($index['byValue'][self::valueKey($value)])
-            : in_array($value, $index['values'], false);
+            : array_any($index['values'], static fn(int|string $item): bool => $item == $value);
     }
 
-    public static function hasAmbiguousValue(int|string $value): bool
+    /**
+     * 判断给定值在当前模式下是否命中多个 case。
+     * $strict=true 表示存在重复的 backing value；$strict=false 表示宽松比较命中多个。
+     */
+    public static function hasAmbiguousValue(int|string $value, bool $strict = true): bool
     {
-        return self::isAmbiguous(self::index()['values'], $value);
+        return self::isAmbiguous(self::index(), $value, $strict);
     }
 
     public static function tryFromName(string $name): ?static
     {
         self::assertSupported();
 
-        foreach (static::cases() as $case) {
-            if ($case->name === $name) {
-                return $case;
-            }
-        }
-
-        return null;
+        return array_find(static::cases(), static fn(self $case): bool => $case->name === $name);
     }
 
     public static function tryFromValue(int|string $value): ?static
     {
         $index = self::index();
-        if (self::isAmbiguous($index['values'], $value)) {
+        if (self::isAmbiguous($index, $value, true)) {
             return null;
         }
 
@@ -194,7 +194,7 @@ trait EnumEnhanceCore
     public static function fromValue(int|string $value): static
     {
         $index = self::index();
-        if (self::isAmbiguous($index['values'], $value)) {
+        if (self::isAmbiguous($index, $value, true)) {
             throw self::duplicateValueError($value);
         }
 
@@ -212,7 +212,7 @@ trait EnumEnhanceCore
         }
 
         $index = self::index();
-        if (self::isAmbiguous($index['values'], $key)) {
+        if (self::isAmbiguous($index, $key, true)) {
             throw self::duplicateValueError($key);
         }
 
@@ -320,12 +320,22 @@ trait EnumEnhanceCore
     }
 
     /**
-     * @param list<int|string> $values
+     * @param array{
+     *     names: list<string>,
+     *     values: list<int|string>,
+     *     byName: array<string, static>,
+     *     byValue: array<string, static>,
+     *     duplicateValues: array<string, int|string>
+     * } $index
      */
-    private static function isAmbiguous(array $values, int|string $value): bool
+    private static function isAmbiguous(array $index, int|string $value, bool $strict): bool
     {
+        if ($strict) {
+            return isset($index['duplicateValues'][self::valueKey($value)]);
+        }
+
         $matches = 0;
-        foreach ($values as $caseValue) {
+        foreach ($index['values'] as $caseValue) {
             // 与 hasValue(false) 的宽松比较保持一致
             if ($caseValue == $value && ++$matches > 1) {
                 return true;
