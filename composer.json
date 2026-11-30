@@ -1,6 +1,6 @@
 {
   "name": "initearth/think-enum",
-  "description": "基于 ThinkPHP 8 的枚举增强工具，更方便地在项目中定义并使用枚举",
+  "description": "PHP 枚举增强工具，内置 ThinkPHP 8 语言包适配器",
   "keywords": ["php", "enum", "thinkphp", "thinkphp8"],
   "license": "MIT",
   "authors": [
@@ -9,12 +9,15 @@
     }
   ],
   "require": {
-    "php": "^8.3",
-    "topthink/framework": "^8.0"
+    "php": ">=8.4"
   },
   "require-dev": {
     "phpstan/phpstan": "^2.1",
-    "phpunit/phpunit": "^10.5"
+    "phpunit/phpunit": "^10.5",
+    "topthink/framework": "^8.1"
+  },
+  "suggest": {
+    "topthink/framework": "使用 EnumEnhance 时自动读取 ThinkPHP 语言包；不需要语言包可改用 EnumEnhanceCore"
   },
   "autoload": {
     "psr-4": {

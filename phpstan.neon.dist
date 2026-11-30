@@ -3,4 +3,7 @@ parameters:
     paths:
         - src
         - tests
+    excludePaths:
+        - tests/Fixtures/DuplicateValueEnum.php
+        - tests/Fixtures/UnitEnumFixture.php
     treatPhpDocTypesAsCertain: false
