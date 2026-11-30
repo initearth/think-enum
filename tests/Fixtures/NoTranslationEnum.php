@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Initearth\enum\think\tests\Fixtures;
 
-use Initearth\enum\think\support\traits\EnumEnhanceCore;
+use Initearth\enum\think\support\traits\EnumEnhance;
 
-enum CoreOnlyEnum: string
+enum NoTranslationEnum: string
 {
-    use EnumEnhanceCore;
+    use EnumEnhance;
 
     case ACTIVE = 'active';
 }

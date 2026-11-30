@@ -53,8 +53,3 @@ jobs:
 
       - name: PHPUnit
         run: composer test
-
-      - name: Smoke test without ThinkPHP
-        run: |
-          composer install --no-dev --no-interaction --prefer-dist --no-progress
-          php tests/no-framework.php

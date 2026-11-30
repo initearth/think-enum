@@ -1,42 +1,21 @@
 # think-enum
 
-PHP 枚举增强工具，通过合理地定义枚举使代码更加规范、易读、易维护；默认提供 ThinkPHP 8 语言包适配器。
+基于 ThinkPHP 8.1+ 的 PHP 枚举增强工具，通过合理地定义枚举使代码更加规范、易读、易维护；描述默认从 ThinkPHP 语言包读取。
 
 本项目要求 PHP 8.4+：原生枚举自 PHP 8.1 起提供，而本项目使用了 `array_find()` / `array_any()` 与 `#[\Deprecated]` 等 PHP 8.4 特性。更多信息可参考：[PHP 枚举文档](https://www.php.net/manual/zh/language.enumerations.php)。
 
 ## 概览
 
 - 扩展原生 `BackedEnum`，提供实用的实例化、取值与比较方法
-- `EnumEnhance`：ThinkPHP 环境下自动读取语言包，框架缺失或未初始化时优雅退化
-- `EnumEnhanceCore`：无框架依赖的核心 trait，可接入任意多语言实现
-- 支持 PHP 8.4+，ThinkPHP 8.1+ 为可选项
+- `EnumEnhance`：自动读取 ThinkPHP 语言包中的枚举描述
+- 支持 PHP 8.4+ 与 ThinkPHP 8.1+
 
 ## 安装
 
-环境要求：PHP 8.4+；ThinkPHP 8.1+ 仅在使用语言包适配器时需要。
+环境要求：PHP 8.4+，ThinkPHP 8.1+。
 
 ```shell
 composer require initearth/think-enum
-```
-
-非 ThinkPHP 项目可直接使用 `EnumEnhanceCore`，并通过覆写 `translate()` 接入自己的多语言实现：
-
-```php
-use Initearth\enum\think\support\traits\EnumEnhanceCore;
-
-enum Status: string
-{
-    use EnumEnhanceCore;
-
-    case ACTIVE = 'active';
-
-    protected function translate(string $key): ?string
-    {
-        return str_ends_with($key, ':active') ? '启用' : null;
-    }
-}
-
-Status::ACTIVE->description(); // '启用'
 ```
 
 ## 常规使用
@@ -60,7 +39,7 @@ enum UserType: int
 }
 ```
 
-枚举必须是 `int` 或 `string` backed（`enum X: int|string`）；unit enum 不受支持。枚举值应保持唯一；重复值会在 `fromValue()`、`guess()` 与 `toSelectArray()` 中抛出明确异常。ThinkPHP 项目使用 `EnumEnhance`，其他项目使用 `EnumEnhanceCore`。
+枚举必须是 `int` 或 `string` backed（`enum X: int|string`）；unit enum 不受支持。枚举值应保持唯一；重复值会在 `fromValue()`、`guess()` 与 `toSelectArray()` 中抛出明确异常。
 
 ### 基础取值
 
@@ -206,7 +185,7 @@ composer test
 composer phpstan
 ```
 
-测试覆盖核心 trait、`EnumEnhance` 的 ThinkPHP 语言包路径，以及移除 `lang` 容器实例后的退化路径；CI 还会以 `--no-dev` 安装后运行 `php tests/no-framework.php`，验证完全不安装 ThinkPHP 时的路径。`composer.lock` 已纳入版本管理，提交依赖调整时请一并提交锁文件。
+测试覆盖 `EnumEnhance` 的 ThinkPHP 语言包路径，以及移除 `lang` 容器实例后的退化路径。`composer.lock` 已纳入版本管理，提交依赖调整时请一并提交锁文件。
 
 ## License
 

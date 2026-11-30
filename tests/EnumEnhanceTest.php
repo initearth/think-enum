@@ -8,12 +8,14 @@ use PHPUnit\Framework\TestCase;
 use think\Container;
 use Initearth\enum\think\support\enums\HttpStatusCode;
 use Initearth\enum\think\tests\Fixtures\AmbiguousGuessEnum;
+use Initearth\enum\think\tests\Fixtures\ArrayTranslationEnum;
 use Initearth\enum\think\tests\Fixtures\CaseSensitiveValueEnum;
 use Initearth\enum\think\tests\Fixtures\ConstAliasEnum;
-use Initearth\enum\think\tests\Fixtures\CoreOnlyEnum;
+use Initearth\enum\think\tests\Fixtures\NoTranslationEnum;
 use Initearth\enum\think\tests\Fixtures\CustomKeyEnum;
 use Initearth\enum\think\tests\Fixtures\DuplicateStringValueEnum;
 use Initearth\enum\think\tests\Fixtures\DuplicateValueEnum;
+use Initearth\enum\think\tests\Fixtures\EmptyPrimaryWithLegacyEnum;
 use Initearth\enum\think\tests\Fixtures\EmptyTranslationEnum;
 use Initearth\enum\think\tests\Fixtures\LegacyKeyEnum;
 use Initearth\enum\think\tests\Fixtures\LegacyRealLangEnum;
@@ -250,10 +252,10 @@ final class EnumEnhanceTest extends TestCase
         self::assertTrue(TestIntEnum::hasValue('1', false));
     }
 
-    public function testCoreTraitWorksWithoutFramework(): void
+    public function testTraitFallsBackToNameWithoutTranslation(): void
     {
-        self::assertSame('Active', CoreOnlyEnum::ACTIVE->description());
-        self::assertSame(['ACTIVE'], CoreOnlyEnum::names());
+        self::assertSame('Active', NoTranslationEnum::ACTIVE->description());
+        self::assertSame(['ACTIVE'], NoTranslationEnum::names());
     }
 
     public function testAdapterDegradesWhenLangContainerIsMissing(): void
@@ -352,5 +354,51 @@ final class EnumEnhanceTest extends TestCase
         } catch (\ValueError $error) {
             self::assertStringContainsString('not a valid backing name', $error->getMessage());
         }
+    }
+
+    public function testTryGuessResolvesStringBackingValue(): void
+    {
+        self::assertSame(TestStringEnum::ACTIVE, TestStringEnum::tryGuess('active'));
+        self::assertSame(NumericStringEnum::LEAD, NumericStringEnum::tryGuess('01'));
+    }
+
+    public function testEmptyPrimaryTranslationFallsBackToLegacyKey(): void
+    {
+        self::assertSame('旧键兜底', EmptyPrimaryWithLegacyEnum::ACTIVE->description());
+    }
+
+    public function testNonStringLangValueFallsBackToName(): void
+    {
+        self::assertSame('Active', ArrayTranslationEnum::ACTIVE->description());
+    }
+
+    public function testLocalizationGroupIsCaseInsensitive(): void
+    {
+        self::assertSame('已启用', TestStringEnum::ACTIVE->description('CUSTOM'));
+        self::assertSame('已启用', TestStringEnum::toSelectArray('CUSTOM')['active']);
+    }
+
+    public function testHasNameLooseStillFindsExactName(): void
+    {
+        self::assertTrue(TestIntEnum::hasName('MODERATOR', false));
+    }
+
+    public function testTryFromNameRejectsInvalidCaseNames(): void
+    {
+        self::assertNull(TestIntEnum::tryFromName('0'));
+        self::assertNull(TestIntEnum::tryFromName('A-B'));
+    }
+
+    public function testTryGuessReturnsNullForAmbiguousValue(): void
+    {
+        self::assertNull(DuplicateValueEnum::tryGuess(1));
+    }
+
+    public function testToArrayHonorsLocalizationGroup(): void
+    {
+        self::assertSame([
+            ['name' => 'ACTIVE', 'value' => 'active', 'description' => '已启用'],
+            ['name' => 'INACTIVE', 'value' => 'inactive', 'description' => 'Inactive'],
+        ], TestStringEnum::toArray('custom'));
     }
 }
