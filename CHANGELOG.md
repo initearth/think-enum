@@ -13,8 +13,6 @@
 - `options()`、`map()`、`labels()`、`fromValues()`、`ResolveMode` / `resolve()`
 - ThinkPHP 集成：`EnumModelCast`、`EnumValidation`、`EnumLangLoader`
 - CI：PHP 8.4 / 8.5 × 最高 / 最低依赖矩阵、覆盖率门禁、代码风格、严格 PHPStan 与变异测试配置
-- API 文档：phpDocumentor 配置、本地 `composer docs` 脚本与推送后自动发布到 GitHub Pages 的工作流
-- 文档实时预览：`composer docs-watch` 监听源码变化自动重建，`tools/docs-server.php` 提供自动刷新预览
 
 ### Changed
 
