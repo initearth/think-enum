@@ -6,7 +6,11 @@ namespace Initearth\ThinkEnum\Tests;
 
 use Initearth\ThinkEnum\Support\Enums\ResolveMode;
 use Initearth\ThinkEnum\Support\Exception\DuplicateValueException;
+use Initearth\ThinkEnum\Support\I18n\TranslationProviderRegistry;
+use Initearth\ThinkEnum\Support\Key\EnumTranslationKey;
 use Initearth\ThinkEnum\Tests\Fixtures\AmbiguousGuessEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\AmbiguousNameCollisionEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\CallbackTranslationProvider;
 use Initearth\ThinkEnum\Tests\Fixtures\DuplicateValueEnum;
 use Initearth\ThinkEnum\Tests\Fixtures\TestIntEnum;
 use PHPUnit\Framework\TestCase;
@@ -44,11 +48,26 @@ final class ApiTest extends TestCase
         self::assertSame(2, $caught);
     }
 
+    public function testResolvePrefersNameOverAmbiguousValue(): void
+    {
+        self::assertSame(AmbiguousNameCollisionEnum::fromName('dup'), AmbiguousNameCollisionEnum::resolve('dup'));
+    }
+
     public function testDuplicateValuesHaveDistinctDescriptions(): void
     {
-        $rows = DuplicateValueEnum::toArray();
+        $key = EnumTranslationKey::forCase(DuplicateValueEnum::fromName('FIRST'), 'enums');
+        $provider = new CallbackTranslationProvider(
+            static fn (string $item): ?string => $item === $key ? '第一' : null
+        );
 
-        self::assertSame('First', $rows[0]['description']);
+        TranslationProviderRegistry::set($provider);
+        try {
+            $rows = DuplicateValueEnum::toArray();
+        } finally {
+            TranslationProviderRegistry::reset();
+        }
+
+        self::assertSame('第一', $rows[0]['description']);
         self::assertSame('Second', $rows[1]['description']);
     }
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Initearth\ThinkEnum\Support\Key;
 
+use Initearth\ThinkEnum\Support\Internal\EnumIndex;
+
 /**
  * 枚举翻译键的公共构造规则，供本包及依赖包复用。
  */
@@ -14,10 +16,14 @@ final class EnumTranslationKey
     }
 
     /**
-     * 按 case 构造翻译键；歧义枚举应传入 name 以区分同值 case。
+     * 按 case 构造翻译键；歧义枚举自动追加 case name。
      */
     public static function forCase(\BackedEnum $case, string $localizationGroup, ?string $name = null): string
     {
+        if ($name === null && EnumIndex::forClass($case::class)->hasDuplicateValue($case->value)) {
+            $name = $case->name;
+        }
+
         return self::forValue($case::class, $case->value, $localizationGroup, $name);
     }
 

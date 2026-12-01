@@ -178,7 +178,7 @@ UserType::toSelectArray();
 
 ## 重复值与自检
 
-PHP 允许枚举存在重复 backing value，但这会让按值查找产生歧义。本包统一处理如下：
+PHP 允许枚举存在重复 backing value，但这会让按值查找产生歧义。需要注意：PHP 8.4 在通过 `E::CASE` 常量或 `E::from()` 访问这些 case 时会直接抛出 `Duplicate value in enum` 错误；本包的能力仅能保证通过 `cases()`、`fromName()` / `tryFromName()` 等入口正常使用。本包统一处理如下：
 
 - `fromValue()` / `guess()` 遇到歧义值抛出 `DuplicateValueException`
 - `tryFromValue()` / `tryGuess()` 返回 `null`

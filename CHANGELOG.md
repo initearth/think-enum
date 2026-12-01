@@ -2,6 +2,18 @@
 
 本项目按全新开发方式维护，不保留历史兼容分支。版本号遵循语义化版本规范。
 
+## [3.1.0] - 2026-12-02
+
+### Fixed
+
+- `EnumModelCast` 同时覆盖 `get()`、`__get()`、`getAttr()` 与 `toArray()` / JSON 序列化路径，原生 `BackedEnum` 字段仍保持原值
+- `resolve()` 在 AUTO 模式下恢复 name 优先语义，只有名称未命中时才报告歧义值
+- `EnumTranslationKey::forCase()` 自动识别歧义枚举并追加 case name，避免依赖包生成无法命中的键
+
+### Documentation
+
+- 明确 PHP 8.4 中重复 backing value 枚举不能通过 `E::CASE` / `E::from()` 常规引用
+
 ## [3.0.0] - 2026-12-02
 
 ### Added

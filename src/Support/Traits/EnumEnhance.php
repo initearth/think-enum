@@ -268,12 +268,16 @@ trait EnumEnhance
             throw new \ValueError("Name must be a string for enum \"" . static::class . '"');
         }
 
+        $case = self::tryResolve($key, $mode);
+        if ($case !== null) {
+            return $case;
+        }
+
         if ($mode !== ResolveMode::NAME && self::hasAmbiguousValue($key)) {
             throw DuplicateValueException::forValue(static::class, $key);
         }
 
-        return self::tryResolve($key, $mode)
-            ?? throw new \ValueError("$key is illegal for enum \"" . static::class . '"');
+        throw new \ValueError("$key is illegal for enum \"" . static::class . '"');
     }
 
     /**

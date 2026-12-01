@@ -15,21 +15,41 @@ use Initearth\ThinkEnum\Support\Contracts\EnhancedEnum;
 trait EnumModelCast
 {
     /**
-     * 兼容旧调用；实际转换在 getAttr() 中按实例类型完成。
+     * 兼容旧调用；转换已在 get() 与 toArray() 中按实例类型完成。
      */
     public function initializeEnumCast(): void
     {
     }
 
     /**
-     * 仅转换本包增强枚举，原生 BackedEnum 字段保持原值。
+     * 覆盖属性读取，兼容 $model->field、get() 与 getAttr()。
      *
      * @return mixed
      */
-    public function getAttr(string $name)
+    public function get(string $name, bool $attr = true)
     {
-        $value = parent::getAttr($name);
+        return self::convertEnumDescription(parent::get($name, $attr));
+    }
 
+    /**
+     * 覆盖数组与 JSON 序列化输出。
+     *
+     * @return array<string, mixed>
+     */
+    public function toArray(): array
+    {
+        /** @var array<string, mixed> $data */
+        $data = parent::toArray();
+
+        foreach ($data as $key => $value) {
+            $data[$key] = self::convertEnumDescription($value);
+        }
+
+        return $data;
+    }
+
+    private static function convertEnumDescription(mixed $value): mixed
+    {
         return $value instanceof EnhancedEnum ? $value->description() : $value;
     }
 }

@@ -70,6 +70,16 @@ final class IntegrationTest extends TestCase
         self::assertSame(PlainStatus::ACTIVE, $model->getAttr('plain'));
     }
 
+    public function testEnumModelCastCoversPropertyReadAndSerialization(): void
+    {
+        $model = $this->newModel();
+        $model->setAttr('status', 1);
+
+        self::assertSame('主持人', $model->__get('status'));
+        self::assertSame('主持人', $model->toArray()['status']);
+        self::assertStringContainsString('"status":"主持人"', (string) json_encode($model, JSON_UNESCAPED_UNICODE));
+    }
+
     public function testStrictEnumValidationRule(): void
     {
         $validate = new Validate();

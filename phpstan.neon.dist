@@ -11,6 +11,7 @@ parameters:
         # 1) 重复 backing value 的 enum.duplicateValue 是 non-ignorable，只能用 excludePaths
         - tests/Fixtures/DuplicateValueEnum.php
         - tests/Fixtures/DuplicateStringValueEnum.php
+        - tests/Fixtures/AmbiguousNameCollisionEnum.php
         # 2) unit enum 违反 @phpstan-require-implements，并会在 trait 上下文产生 property.notFound
         - tests/Fixtures/UnitEnumFixture.php
     treatPhpDocTypesAsCertain: false
