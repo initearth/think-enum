@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use Initearth\enum\think\tests\Fixtures\RealLangIntEnum;
-use Initearth\enum\think\tests\Fixtures\TestStringEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\RealLangIntEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\TestStringEnum;
 
 return [
     'custom' => [

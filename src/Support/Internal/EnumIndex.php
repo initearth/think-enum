@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Initearth\enum\think\support\internal;
+namespace Initearth\ThinkEnum\Support\Internal;
+
+use Initearth\ThinkEnum\Support\Key\EnumTranslationKey;
 
 /**
  * 枚举索引：按枚举类缓存 cases、name/value 映射以及重复值信息。
@@ -81,7 +83,7 @@ final class EnumIndex
 
     public static function valueKey(int|string $value): string
     {
-        return (is_int($value) ? 'i:' : 's:') . $value;
+        return EnumTranslationKey::valueKey($value);
     }
 
     /**

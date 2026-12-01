@@ -28,8 +28,8 @@ composer require initearth/think-enum
 
 namespace app\enums;
 
-use Initearth\enum\think\support\contracts\EnhancedEnum;
-use Initearth\enum\think\support\traits\EnumEnhance;
+use Initearth\ThinkEnum\Support\Contracts\EnhancedEnum;
+use Initearth\ThinkEnum\Support\Traits\EnumEnhance;
 
 enum UserType: int implements EnhancedEnum
 {
@@ -40,6 +40,8 @@ enum UserType: int implements EnhancedEnum
     case SUBSCRIBER = 2;
 }
 ```
+
+`EnhancedEnum` 是纯组合契约，由 `DescribableEnum`、`ComparableEnum`、`ResolvableEnum` 与 `ExportableEnum` 组成。只需要其中一部分能力的外部包可以单独依赖细粒度契约，实现仍由 `EnumEnhance` trait 提供。
 
 ## 基础取值与校验
 
@@ -58,7 +60,7 @@ UserType::hasName('MODERATOR'); // true，始终区分大小写
 ```php
 $enum = UserType::fromName('MODERATOR');  // 按 name 实例化
 $enum = UserType::fromValue(1);           // 按 value 实例化
-$enum = UserType::guess('ADMINISTRATOR'); // 先按 name、再按 value
+$enum = UserType::guess(1);               // 先按 name、再按 value
 
 // 无需异常时使用 try* 系列，未匹配返回 null
 UserType::tryFromValue('1'); // null
@@ -104,7 +106,7 @@ return [
 调用 `description()`、`toArray()`、`options()` 或 `toSelectArray()` 时按当前语言集读取；未配置时回退为根据 name 生成的文案，例如 `HTTP_NOT_FOUND` → `Http Not Found`。可通过第二个参数指定分组：
 
 ```php
-UserType::description('custom');
+$enum->description('custom');
 UserType::toSelectArray('custom');
 ```
 
@@ -113,8 +115,8 @@ UserType::toSelectArray('custom');
 枚举描述通过 `TranslationProvider` 获取，默认实现是 `ThinkLangProvider`。可全局替换：
 
 ```php
-use Initearth\enum\think\support\contracts\TranslationProvider;
-use Initearth\enum\think\support\i18n\TranslationProviderRegistry;
+use Initearth\ThinkEnum\Support\Contracts\TranslationProvider;
+use Initearth\ThinkEnum\Support\I18n\TranslationProviderRegistry;
 
 TranslationProviderRegistry::set(new class implements TranslationProvider {
     public function translate(string $key): ?string
@@ -134,7 +136,7 @@ TranslationProviderRegistry::set(new class implements TranslationProvider {
 ## 高级查询
 
 ```php
-use Initearth\enum\think\support\enums\ResolveMode;
+use Initearth\ThinkEnum\Support\Enums\ResolveMode;
 
 UserType::resolve('ADMINISTRATOR');                  // 自动：先 name，再 value
 UserType::resolve(1, ResolveMode::VALUE);            // 仅按 value
@@ -145,7 +147,7 @@ UserType::map();                                     // [0 => case, 1 => case, .
 UserType::labels();                                  // ['ADMINISTRATOR' => '管理员', ...]
 ```
 
-`resolve()` 在无效输入时抛出 `\ValueError`；`tryResolve()` 返回 `null`。`fromValues()` 会聚合所有非法值后一次性报告。
+`resolve()` 在无效输入时抛出 `\ValueError`，遇到歧义值时抛出 `DuplicateValueException`；`tryResolve()` 返回 `null`。`fromValues()` 会聚合普通非法值后一次性报告，歧义值则立即抛出 `DuplicateValueException`。
 
 ## 导出
 
@@ -185,23 +187,32 @@ PHP 允许枚举存在重复 backing value，但这会让按值查找产生歧�
 - `assertUniqueValues()` 可用于测试或启动自检
 
 ```php
-use Initearth\enum\think\support\exception\DuplicateValueException;
+use Initearth\ThinkEnum\Support\Exception\DuplicateValueException;
 
 UserType::assertUniqueValues(); // 有重复值时抛出 DuplicateValueException
 ```
 
 ## 描述缓存
 
-描述按「枚举类 + 值 + 语言分组 + 翻译来源的 cacheKey」缓存，批量导出时不会重复查询语言包。语言切换后 `ThinkLangProvider::cacheKey()` 随语言集变化，缓存自动隔离；自定义来源需自行保证 `cacheKey()` 正确。需要主动失效时可调用：
+描述按「枚举类 + 翻译键 + 翻译来源的 cacheKey」缓存，批量导出时不会重复查询语言包；歧义枚举的翻译键会追加 case 名称以区分同值 case。语言切换后 `ThinkLangProvider::cacheKey()` 随语言集变化，缓存自动隔离；自定义来源需自行保证 `cacheKey()` 正确。
+
+需要主动失效或调整容量时：
 
 ```php
-UserType::clearDescriptionCache();
+use Initearth\ThinkEnum\Support\I18n\TranslationProviderRegistry;
+use Initearth\ThinkEnum\Support\Internal\DescriptionCache;
+
+UserType::clearDescriptionCache();                 // 清空单个枚举类
+TranslationProviderRegistry::reset();             // 清空全部缓存并恢复默认 provider
+DescriptionCache::configure(512);                 // 默认容量 256，缩小容量会立即淘汰最旧条目
 ```
+
+`TranslationProviderRegistry::withProvider($provider, $callback)` 可在作用域内临时替换 provider，结束时自动恢复，适合长驻进程与多租户隔离。
 
 ## 内置枚举
 
 ```php
-use Initearth\enum\think\support\enums\HttpStatusCode;
+use Initearth\ThinkEnum\Support\Enums\HttpStatusCode;
 
 HttpStatusCode::HTTP_OK;        // value 200
 HttpStatusCode::HTTP_NOT_FOUND; // value 404
@@ -209,11 +220,11 @@ HttpStatusCode::HTTP_NOT_FOUND; // value 404
 
 ## ThinkPHP 集成
 
-ThinkORM 原生支持 `BackedEnum` 类型转换。本包提供 `EnumModelCast`，让枚举字段读取时输出描述：
+ThinkORM 原生支持 `BackedEnum` 类型转换。本包提供 `EnumModelCast`：读取字段时仅把 `EnhancedEnum` 字段转换为描述，原生 `BackedEnum` 字段保持枚举实例，不会因混用而报错：
 
 ```php
-use Initearth\enum\think\support\integration\EnumModelCast;
-use Initearth\enum\think\support\integration\EnumValidation;
+use Initearth\ThinkEnum\Support\Integration\EnumModelCast;
+use Initearth\ThinkEnum\Support\Integration\EnumValidation;
 use think\Model;
 use think\Validate;
 
@@ -240,15 +251,26 @@ EnumValidation::register($validate);
 // 规则：'status' => 'require|enhanced_enum:' . UserType::class
 ```
 
-`enhanced_enum` 规则使用本包的严格类型匹配（`'1'` 不会匹配整数枚举）。若语言包未由应用自动加载，可用 `EnumLangLoader::load($file)` 显式加载；仍需在 ThinkPHP 中开启 `allow_group`。
+`enhanced_enum` 规则使用本包的严格类型匹配（`'1'` 不会匹配整数枚举）。若语言包未由应用自动加载，可显式加载单个文件或发现指定目录下的 `enums.php`：
+
+```php
+use Initearth\ThinkEnum\Support\Integration\EnumLangLoader;
+
+EnumLangLoader::load($file);              // 单个语言包文件
+EnumLangLoader::discover([$langPath]);    // 扫描目录下的 enums.php，不会默认自动发现
+```
+
+两种加载方式都会在成功后清空描述缓存；仍需在 ThinkPHP 中开启 `allow_group`。
 
 ## 设计决策
 
 - **严格类型**：`1` 与 `'1'` 互不匹配，避免隐式转换带来的错配。
 - **`i:` / `s:` 键前缀**：语言包键必须能区分类型不同的 backing value，同时保留大小写。
 - **name 优先**：`guess()` 在字符串值撞上其他 case 名称时优先按 name 解析，规则单一可预测。
-- **统一异常**：重复值相关错误统一使用 `DuplicateValueException`，非法 name/value 使用 `\ValueError`。
-- **分层**：trait 只负责枚举语义，翻译来源、索引缓存分别由 `TranslationProvider` 与 `EnumIndex` 承担。
+- **统一异常**：包括 `resolve()` 在内的重复值相关错误统一使用 `DuplicateValueException`，非法 name/value 使用 `\ValueError`。
+- **公共键**：翻译键由 `EnumTranslationKey` 统一构造，可供依赖包复用，避免多处拼接。
+- **分层**：`EnhancedEnum` 只做能力组合，trait 负责枚举语义，翻译来源、索引缓存分别由 `TranslationProvider` 与 `EnumIndex` 承担。
+- **命名空间**：统一使用 `Initearth\ThinkEnum\`，v3 起不再保留旧命名空间别名。
 
 ## 开发
 

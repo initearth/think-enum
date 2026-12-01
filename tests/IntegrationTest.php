@@ -2,14 +2,15 @@
 
 declare(strict_types=1);
 
-namespace Initearth\enum\think\tests;
+namespace Initearth\ThinkEnum\Tests;
 
-use Initearth\enum\think\support\i18n\ThinkLangProvider;
-use Initearth\enum\think\support\integration\EnumLangLoader;
-use Initearth\enum\think\support\integration\EnumModelCast;
-use Initearth\enum\think\support\integration\EnumValidation;
-use Initearth\enum\think\tests\Fixtures\TestIntEnum;
-use Initearth\enum\think\tests\Fixtures\TestStringEnum;
+use Initearth\ThinkEnum\Support\I18n\ThinkLangProvider;
+use Initearth\ThinkEnum\Support\Integration\EnumLangLoader;
+use Initearth\ThinkEnum\Support\Integration\EnumModelCast;
+use Initearth\ThinkEnum\Support\Integration\EnumValidation;
+use Initearth\ThinkEnum\Tests\Fixtures\PlainStatus;
+use Initearth\ThinkEnum\Tests\Fixtures\TestIntEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\TestStringEnum;
 use PHPUnit\Framework\TestCase;
 use think\Container;
 use think\Lang;
@@ -29,8 +30,14 @@ final class IntegrationTest extends TestCase
             protected function getOptions(): array
             {
                 return [
-                    'schema' => ['status' => TestIntEnum::class],
-                    'type'   => ['status' => TestIntEnum::class],
+                    'schema' => [
+                        'status' => TestIntEnum::class,
+                        'plain'  => PlainStatus::class,
+                    ],
+                    'type' => [
+                        'status' => TestIntEnum::class,
+                        'plain'  => PlainStatus::class,
+                    ],
                 ];
             }
         };
@@ -47,13 +54,20 @@ final class IntegrationTest extends TestCase
         self::assertSame('主持人', $model->getAttr('status'));
     }
 
-    public function testEnumModelCastKeepsEnumInstance(): void
+    public function testEnumModelCastConvertsEnhancedEnumInstance(): void
     {
         $model = $this->newModel();
         $model->setAttr('status', TestIntEnum::SUBSCRIBER);
 
-        // ThinkORM 原生行为：传入已是枚举实例时不再重复转换
-        self::assertSame(TestIntEnum::SUBSCRIBER, $model->getAttr('status'));
+        self::assertSame('订阅用户', $model->getAttr('status'));
+    }
+
+    public function testEnumModelCastKeepsNativeEnumInstance(): void
+    {
+        $model = $this->newModel();
+        $model->setAttr('plain', 1);
+
+        self::assertSame(PlainStatus::ACTIVE, $model->getAttr('plain'));
     }
 
     public function testStrictEnumValidationRule(): void
@@ -81,7 +95,34 @@ final class IntegrationTest extends TestCase
 
         try {
             $container->instance('lang', $lang);
+            TestStringEnum::clearDescriptionCache();
+            self::assertSame('Active', TestStringEnum::from('active')->description());
+
             EnumLangLoader::load(__DIR__ . '/lang/zh-cn/enums.php');
+
+            self::assertSame(
+                '激活',
+                (new ThinkLangProvider())->translate('enums.' . TestStringEnum::class . '.s:active')
+            );
+            self::assertSame('激活', TestStringEnum::from('active')->description());
+        } finally {
+            $container->instance('lang', $original);
+            TestStringEnum::clearDescriptionCache();
+        }
+    }
+
+    public function testEnumLangLoaderDiscover(): void
+    {
+        $container = Container::getInstance();
+        /** @var Lang $original */
+        $original = $container->make('lang');
+        /** @var \think\App $app */
+        $app = $container->make('app');
+        $lang = new Lang($app, ['allow_group' => true]);
+
+        try {
+            $container->instance('lang', $lang);
+            EnumLangLoader::discover(__DIR__ . '/lang/zh-cn');
 
             self::assertSame(
                 '激活',

@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Initearth\enum\think\support\i18n;
+namespace Initearth\ThinkEnum\Support\I18n;
 
-use Initearth\enum\think\support\contracts\TranslationProvider;
-use Initearth\enum\think\support\internal\DescriptionCache;
+use Initearth\ThinkEnum\Support\Contracts\TranslationProvider;
+use Initearth\ThinkEnum\Support\Internal\DescriptionCache;
 
 /**
  * 全局翻译提供器；默认为 ThinkPHP 语言包实现。
@@ -38,5 +38,30 @@ final class TranslationProviderRegistry
     {
         self::$provider = null;
         DescriptionCache::clearAll();
+    }
+
+    /**
+     * 在指定作用域内临时替换提供器，结束后自动恢复并清空描述缓存。
+     *
+     * @template T
+     *
+     * @param callable(): T $callback
+     *
+     * @return T
+     */
+    public static function withProvider(TranslationProvider $provider, callable $callback): mixed
+    {
+        $previous = self::$provider;
+        self::set($provider);
+
+        try {
+            return $callback();
+        } finally {
+            if ($previous === null) {
+                self::reset();
+            } else {
+                self::set($previous);
+            }
+        }
     }
 }

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Initearth\enum\think\support\i18n;
+namespace Initearth\ThinkEnum\Support\I18n;
 
-use Initearth\enum\think\support\contracts\TranslationProvider;
+use Initearth\ThinkEnum\Support\Contracts\TranslationProvider;
 use think\Container;
 use think\Lang;
 

@@ -2,29 +2,29 @@
 
 declare(strict_types=1);
 
-namespace Initearth\enum\think\tests;
+namespace Initearth\ThinkEnum\Tests;
 
-use Initearth\enum\think\support\contracts\TranslationProvider;
-use Initearth\enum\think\support\enums\HttpStatusCode;
-use Initearth\enum\think\support\exception\DuplicateValueException;
-use Initearth\enum\think\support\i18n\ThinkLangProvider;
-use Initearth\enum\think\support\i18n\TranslationProviderRegistry;
-use Initearth\enum\think\tests\Fixtures\AmbiguousGuessEnum;
-use Initearth\enum\think\tests\Fixtures\ArrayTranslationEnum;
-use Initearth\enum\think\tests\Fixtures\CallbackTranslationProvider;
-use Initearth\enum\think\tests\Fixtures\CaseSensitiveValueEnum;
-use Initearth\enum\think\tests\Fixtures\ConstAliasEnum;
-use Initearth\enum\think\tests\Fixtures\CustomKeyEnum;
-use Initearth\enum\think\tests\Fixtures\DuplicateStringValueEnum;
-use Initearth\enum\think\tests\Fixtures\DuplicateValueEnum;
-use Initearth\enum\think\tests\Fixtures\EmptyTranslationEnum;
-use Initearth\enum\think\tests\Fixtures\NoContainerEnum;
-use Initearth\enum\think\tests\Fixtures\NoTranslationEnum;
-use Initearth\enum\think\tests\Fixtures\NumericStringEnum;
-use Initearth\enum\think\tests\Fixtures\RealLangIntEnum;
-use Initearth\enum\think\tests\Fixtures\TestIntEnum;
-use Initearth\enum\think\tests\Fixtures\TestStringEnum;
-use Initearth\enum\think\tests\Fixtures\UnitEnumFixture;
+use Initearth\ThinkEnum\Support\Contracts\TranslationProvider;
+use Initearth\ThinkEnum\Support\Enums\HttpStatusCode;
+use Initearth\ThinkEnum\Support\Exception\DuplicateValueException;
+use Initearth\ThinkEnum\Support\I18n\ThinkLangProvider;
+use Initearth\ThinkEnum\Support\I18n\TranslationProviderRegistry;
+use Initearth\ThinkEnum\Tests\Fixtures\AmbiguousGuessEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\ArrayTranslationEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\CallbackTranslationProvider;
+use Initearth\ThinkEnum\Tests\Fixtures\CaseSensitiveValueEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\ConstAliasEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\CustomKeyEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\DuplicateStringValueEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\DuplicateValueEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\EmptyTranslationEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\NoContainerEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\NoTranslationEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\NumericStringEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\RealLangIntEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\TestIntEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\TestStringEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\UnitEnumFixture;
 use PHPUnit\Framework\TestCase;
 use think\Container;
 

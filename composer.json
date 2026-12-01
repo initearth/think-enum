@@ -34,12 +34,12 @@
   },
   "autoload": {
     "psr-4": {
-      "Initearth\\enum\\think\\": "src/"
+      "Initearth\\ThinkEnum\\": "src/"
     }
   },
   "autoload-dev": {
     "psr-4": {
-      "Initearth\\enum\\think\\tests\\": "tests/"
+      "Initearth\\ThinkEnum\\Tests\\": "tests/"
     }
   },
   "scripts": {

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Initearth\enum\think\support\exception;
+namespace Initearth\ThinkEnum\Support\Exception;
 
 /**
  * 枚举存在重复 backing value，无法按值唯一确定 case。
@@ -37,7 +37,7 @@ final class DuplicateValueException extends \LogicException
         return new self(sprintf(
             'Enum "%s" has duplicate backing values (%s)',
             $enumClass,
-            implode(', ', $duplicates)
+            implode(', ', array_keys($duplicates))
         ));
     }
 }

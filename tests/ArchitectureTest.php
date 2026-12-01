@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Initearth\enum\think\tests;
+namespace Initearth\ThinkEnum\Tests;
 
 use PHPUnit\Framework\TestCase;
 
@@ -10,8 +10,8 @@ final class ArchitectureTest extends TestCase
 {
     public function testContractAndInternalLayersDoNotDependOnThinkPHP(): void
     {
-        $contractFiles = glob(__DIR__ . '/../src/support/contracts/*.php');
-        $internalFiles = glob(__DIR__ . '/../src/support/internal/*.php');
+        $contractFiles = glob(__DIR__ . '/../src/Support/Contracts/*.php');
+        $internalFiles = glob(__DIR__ . '/../src/Support/Internal/*.php');
         $files = array_merge(
             is_array($contractFiles) ? $contractFiles : [],
             is_array($internalFiles) ? $internalFiles : []

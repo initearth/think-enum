@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Initearth\enum\think\tests;
+namespace Initearth\ThinkEnum\Tests;
 
-use Initearth\enum\think\support\enums\ResolveMode;
-use Initearth\enum\think\support\exception\DuplicateValueException;
-use Initearth\enum\think\tests\Fixtures\AmbiguousGuessEnum;
-use Initearth\enum\think\tests\Fixtures\DuplicateValueEnum;
-use Initearth\enum\think\tests\Fixtures\TestIntEnum;
+use Initearth\ThinkEnum\Support\Enums\ResolveMode;
+use Initearth\ThinkEnum\Support\Exception\DuplicateValueException;
+use Initearth\ThinkEnum\Tests\Fixtures\AmbiguousGuessEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\DuplicateValueEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\TestIntEnum;
 use PHPUnit\Framework\TestCase;
 
 final class ApiTest extends TestCase
@@ -27,6 +27,29 @@ final class ApiTest extends TestCase
         $this->expectException(\ValueError::class);
 
         TestIntEnum::resolve(0, ResolveMode::NAME);
+    }
+
+    public function testResolveThrowsDuplicateValueExceptionForAmbiguousValue(): void
+    {
+        $caught = 0;
+        foreach ([ResolveMode::AUTO, ResolveMode::VALUE] as $mode) {
+            try {
+                DuplicateValueEnum::resolve(1, $mode);
+                self::fail('Expected DuplicateValueException');
+            } catch (DuplicateValueException) {
+                ++$caught;
+            }
+        }
+
+        self::assertSame(2, $caught);
+    }
+
+    public function testDuplicateValuesHaveDistinctDescriptions(): void
+    {
+        $rows = DuplicateValueEnum::toArray();
+
+        self::assertSame('First', $rows[0]['description']);
+        self::assertSame('Second', $rows[1]['description']);
     }
 
     public function testFromValues(): void

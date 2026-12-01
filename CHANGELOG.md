@@ -2,25 +2,31 @@
 
 本项目按全新开发方式维护，不保留历史兼容分支。版本号遵循语义化版本规范。
 
-## [Unreleased]
+## [3.0.0] - 2026-12-02
 
 ### Added
 
-- `EnhancedEnum` 契约与 `EnumEnhance` trait，提供实例化、校验、比较与批量导出 API
-- `TranslationProvider` 抽象、`ThinkLangProvider` 实现与全局注册表
-- `DescriptionCache`（LRU，容量上限 256）与语言集感知的缓存键
-- `EnumIndex` 索引缓存与 `DuplicateValueException` 统一异常
-- `options()`、`map()`、`labels()`、`fromValues()`、`ResolveMode` / `resolve()`
-- ThinkPHP 集成：`EnumModelCast`、`EnumValidation`、`EnumLangLoader`
-- CI：PHP 8.4 / 8.5 × 最高 / 最低依赖矩阵、覆盖率门禁、代码风格、严格 PHPStan 与变异测试配置
+- 细粒度契约 `DescribableEnum`、`ComparableEnum`、`ResolvableEnum`、`ExportableEnum`；`EnhancedEnum` 改为纯组合
+- 公共翻译键值对象 `EnumTranslationKey`，供本包及依赖包统一构造语言包键
+- `TranslationProviderRegistry::withProvider()` 提供作用域 provider 与自动恢复
+- `DescriptionCache::configure()` / `maxEntries()` 支持容量配置
+- `EnumLangLoader::discover()` 支持显式发现目录下的 `enums.php`
 
 ### Changed
 
-- 类型匹配始终严格，`1` 与 `'1'` 互不匹配
-- 重复 backing value 相关错误统一使用 `DuplicateValueException`
-- `is()` / `isAny()` 接受任意 `BackedEnum`，跨枚举比较返回 `false`
-- 库项目不提交 `composer.lock`，由 CI 验证依赖上下界
+- 命名空间统一为 `Initearth\ThinkEnum\`，子命名空间与目录统一为 PascalCase；旧命名空间与别名全部移除
+- `EnhancedEnum` 不再直接声明方法；实现仍由 `EnumEnhance` trait 提供
+- `EnumModelCast` 仅转换 `EnhancedEnum` 字段，原生 `BackedEnum` 保持原值；显式设置的增强枚举实例也输出描述
+- `resolve()` 遇到歧义值改为抛出 `DuplicateValueException`，与其余 API 统一
+- 歧义枚举的翻译键与缓存键追加 case 名称，避免同值 case 共用描述
+- CI 移除 `continue-on-error`，变异测试成为真实门禁
+
+### Fixed
+
+- `EnumLangLoader::load()` 成功后清空描述缓存，延迟加载语言包立即生效
+- `DuplicateValueException::forEnum()` 异常消息保留 `i:` / `s:` 类型前缀
+- README 示例与 PHPDoc 边界行为描述修正
 
 ## [1.0.0] - 2026-12-01
 
-- 首个正式版本，包含上述全部能力。
+- 首个正式版本，包含枚举增强 API、翻译缓存与 ThinkPHP 集成能力。

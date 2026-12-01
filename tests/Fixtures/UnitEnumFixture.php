@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Initearth\enum\think\tests\Fixtures;
+namespace Initearth\ThinkEnum\Tests\Fixtures;
 
-use Initearth\enum\think\support\traits\EnumEnhance;
+use Initearth\ThinkEnum\Support\Traits\EnumEnhance;
 
 enum UnitEnumFixture
 {

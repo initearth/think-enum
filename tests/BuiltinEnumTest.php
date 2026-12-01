@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Initearth\enum\think\tests;
+namespace Initearth\ThinkEnum\Tests;
 
-use Initearth\enum\think\support\enums\HttpStatusCode;
-use Initearth\enum\think\support\internal\EnumIndex;
-use Initearth\enum\think\tests\Fixtures\NumericStringEnum;
-use Initearth\enum\think\tests\Fixtures\TestIntEnum;
+use Initearth\ThinkEnum\Support\Enums\HttpStatusCode;
+use Initearth\ThinkEnum\Support\Internal\EnumIndex;
+use Initearth\ThinkEnum\Tests\Fixtures\NumericStringEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\TestIntEnum;
 use PHPUnit\Framework\TestCase;
 
 final class BuiltinEnumTest extends TestCase

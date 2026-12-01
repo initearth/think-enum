@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Initearth\enum\think\support\integration;
+namespace Initearth\ThinkEnum\Support\Integration;
 
-use Initearth\enum\think\support\contracts\EnhancedEnum;
+use Initearth\ThinkEnum\Support\Contracts\EnhancedEnum;
 use think\Validate;
 
 /**

@@ -2,15 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Initearth\enum\think\support\traits;
+namespace Initearth\ThinkEnum\Support\Traits;
 
-use Initearth\enum\think\support\contracts\EnhancedEnum;
-use Initearth\enum\think\support\contracts\TranslationProvider;
-use Initearth\enum\think\support\enums\ResolveMode;
-use Initearth\enum\think\support\exception\DuplicateValueException;
-use Initearth\enum\think\support\i18n\TranslationProviderRegistry;
-use Initearth\enum\think\support\internal\DescriptionCache;
-use Initearth\enum\think\support\internal\EnumIndex;
+use Initearth\ThinkEnum\Support\Contracts\EnhancedEnum;
+use Initearth\ThinkEnum\Support\Contracts\TranslationProvider;
+use Initearth\ThinkEnum\Support\Enums\ResolveMode;
+use Initearth\ThinkEnum\Support\Exception\DuplicateValueException;
+use Initearth\ThinkEnum\Support\I18n\TranslationProviderRegistry;
+use Initearth\ThinkEnum\Support\Internal\DescriptionCache;
+use Initearth\ThinkEnum\Support\Internal\EnumIndex;
+use Initearth\ThinkEnum\Support\Key\EnumTranslationKey;
 
 /**
  * 枚举增强 trait：枚举语义由本 trait 提供，翻译来源由 TranslationProvider 提供。
@@ -44,10 +45,8 @@ trait EnumEnhance
         self::assertSupported();
 
         $provider = $this->translationProvider();
-        $cacheKey = get_class($provider)
-            . "\0" . EnumIndex::valueKey($this->value)
-            . "\0" . strtolower($localizationGroup)
-            . "\0" . $provider->cacheKey();
+        $translationKey = $this->localizationKey($localizationGroup);
+        $cacheKey = get_class($provider) . "\0" . $translationKey . "\0" . $provider->cacheKey();
 
         $cached = DescriptionCache::get(static::class, $cacheKey);
         if ($cached !== null) {
@@ -55,7 +54,7 @@ trait EnumEnhance
         }
 
         $description = $this->normalizeTranslation(
-            $provider->translate($this->localizationKey($localizationGroup))
+            $provider->translate($translationKey)
         ) ?? ucwords(strtolower(str_replace('_', ' ', $this->name)));
 
         DescriptionCache::set(static::class, $cacheKey, $description);
@@ -77,11 +76,13 @@ trait EnumEnhance
     }
 
     /**
-     * 组内键保留枚举类名和值的原始大小写，并用 i:/s: 区分整数与字符串值。
+     * 构造翻译键；歧义值追加 case 名称以区分同值 case。
      */
     protected function localizationKey(string $localizationGroup): string
     {
-        return strtolower($localizationGroup) . '.' . static::class . '.' . EnumIndex::valueKey($this->value);
+        $ambiguous = EnumIndex::forClass(static::class)->hasDuplicateValue($this->value);
+
+        return EnumTranslationKey::forCase($this, $localizationGroup, $ambiguous ? $this->name : null);
     }
 
     /**
@@ -267,12 +268,16 @@ trait EnumEnhance
             throw new \ValueError("Name must be a string for enum \"" . static::class . '"');
         }
 
+        if ($mode !== ResolveMode::NAME && self::hasAmbiguousValue($key)) {
+            throw DuplicateValueException::forValue(static::class, $key);
+        }
+
         return self::tryResolve($key, $mode)
             ?? throw new \ValueError("$key is illegal for enum \"" . static::class . '"');
     }
 
     /**
-     * 批量按 backing value 实例化，非法值会聚合后一次性报告。
+     * 批量按 backing value 实例化；普通非法值聚合报告，歧义值立即中断。
      *
      * @param list<int|string> $values 待实例化的值列表
      *
@@ -317,7 +322,7 @@ trait EnumEnhance
     }
 
     /**
-     * 按值建立 case 映射。歧义值与纯数字字符串键会被 PHP 数组规则处理，详见文档。
+     * 按值建立 case 映射。歧义值会被跳过；纯数字字符串键会被 PHP 转为整数。
      *
      * @return array<int|string, static>
      */

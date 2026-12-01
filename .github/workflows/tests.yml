@@ -66,5 +66,4 @@ jobs:
 
       - name: Mutation testing
         if: matrix.php == '8.4' && matrix.dependencies == 'highest'
-        continue-on-error: true
         run: composer infection

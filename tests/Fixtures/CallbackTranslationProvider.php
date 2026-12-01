@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Initearth\enum\think\tests\Fixtures;
+namespace Initearth\ThinkEnum\Tests\Fixtures;
 
-use Initearth\enum\think\support\contracts\TranslationProvider;
+use Initearth\ThinkEnum\Support\Contracts\TranslationProvider;
 
 final class CallbackTranslationProvider implements TranslationProvider
 {

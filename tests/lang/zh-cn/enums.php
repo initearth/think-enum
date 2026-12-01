@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-use Initearth\enum\think\tests\Fixtures\ArrayTranslationEnum;
-use Initearth\enum\think\tests\Fixtures\NoContainerEnum;
-use Initearth\enum\think\tests\Fixtures\RealLangIntEnum;
-use Initearth\enum\think\tests\Fixtures\TestStringEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\ArrayTranslationEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\NoContainerEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\RealLangIntEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\TestStringEnum;
 
 return [
     'enums' => [

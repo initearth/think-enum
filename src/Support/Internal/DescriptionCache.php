@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Initearth\enum\think\support\internal;
+namespace Initearth\ThinkEnum\Support\Internal;
 
 /**
  * 枚举描述缓存。枚举本身不允许声明属性，因此缓存按类名存放在独立类中。
@@ -12,7 +12,9 @@ namespace Initearth\enum\think\support\internal;
  */
 final class DescriptionCache
 {
-    private const int MAX_ENTRIES = 256;
+    private const int DEFAULT_MAX_ENTRIES = 256;
+
+    private static int $maxEntries = self::DEFAULT_MAX_ENTRIES;
 
     /** @var array<string, string> */
     private static array $cache = [];
@@ -37,7 +39,30 @@ final class DescriptionCache
         unset(self::$cache[$fullKey]);
         self::$cache[$fullKey] = $description;
 
-        while (count(self::$cache) > self::MAX_ENTRIES) {
+        self::trim();
+    }
+
+    /**
+     * 调整容量；缩小容量时立即淘汰最旧条目。
+     */
+    public static function configure(int $maxEntries): void
+    {
+        if ($maxEntries < 1) {
+            throw new \InvalidArgumentException('Description cache capacity must be at least 1');
+        }
+
+        self::$maxEntries = $maxEntries;
+        self::trim();
+    }
+
+    public static function maxEntries(): int
+    {
+        return self::$maxEntries;
+    }
+
+    private static function trim(): void
+    {
+        while (count(self::$cache) > self::$maxEntries) {
             array_shift(self::$cache);
         }
     }

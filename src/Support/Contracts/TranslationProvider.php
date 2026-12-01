@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Initearth\enum\think\support\contracts;
+namespace Initearth\ThinkEnum\Support\Contracts;
 
 /**
  * 枚举描述的翻译来源。

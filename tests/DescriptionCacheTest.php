@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Initearth\enum\think\tests;
+namespace Initearth\ThinkEnum\Tests;
 
-use Initearth\enum\think\support\internal\DescriptionCache;
+use Initearth\ThinkEnum\Support\Internal\DescriptionCache;
 use PHPUnit\Framework\TestCase;
 
 final class DescriptionCacheTest extends TestCase
@@ -12,6 +12,19 @@ final class DescriptionCacheTest extends TestCase
     protected function tearDown(): void
     {
         DescriptionCache::clearAll();
+        DescriptionCache::configure(256);
+    }
+
+    public function testCapacityIsConfigurable(): void
+    {
+        DescriptionCache::configure(2);
+        DescriptionCache::set('Enum', 'a', '1');
+        DescriptionCache::set('Enum', 'b', '2');
+        DescriptionCache::set('Enum', 'c', '3');
+
+        self::assertSame(2, DescriptionCache::count());
+        self::assertSame(2, DescriptionCache::maxEntries());
+        self::assertNull(DescriptionCache::get('Enum', 'a'));
     }
 
     public function testLruEviction(): void
