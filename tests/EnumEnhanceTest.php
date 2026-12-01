@@ -4,27 +4,29 @@ declare(strict_types=1);
 
 namespace Initearth\enum\think\tests;
 
-use PHPUnit\Framework\TestCase;
-use think\Container;
+use Initearth\enum\think\support\contracts\TranslationProvider;
 use Initearth\enum\think\support\enums\HttpStatusCode;
+use Initearth\enum\think\support\exception\DuplicateValueException;
+use Initearth\enum\think\support\i18n\ThinkLangProvider;
+use Initearth\enum\think\support\i18n\TranslationProviderRegistry;
 use Initearth\enum\think\tests\Fixtures\AmbiguousGuessEnum;
 use Initearth\enum\think\tests\Fixtures\ArrayTranslationEnum;
+use Initearth\enum\think\tests\Fixtures\CallbackTranslationProvider;
 use Initearth\enum\think\tests\Fixtures\CaseSensitiveValueEnum;
 use Initearth\enum\think\tests\Fixtures\ConstAliasEnum;
-use Initearth\enum\think\tests\Fixtures\NoTranslationEnum;
 use Initearth\enum\think\tests\Fixtures\CustomKeyEnum;
 use Initearth\enum\think\tests\Fixtures\DuplicateStringValueEnum;
 use Initearth\enum\think\tests\Fixtures\DuplicateValueEnum;
-use Initearth\enum\think\tests\Fixtures\EmptyPrimaryWithLegacyEnum;
 use Initearth\enum\think\tests\Fixtures\EmptyTranslationEnum;
-use Initearth\enum\think\tests\Fixtures\LegacyKeyEnum;
-use Initearth\enum\think\tests\Fixtures\LegacyRealLangEnum;
 use Initearth\enum\think\tests\Fixtures\NoContainerEnum;
+use Initearth\enum\think\tests\Fixtures\NoTranslationEnum;
 use Initearth\enum\think\tests\Fixtures\NumericStringEnum;
 use Initearth\enum\think\tests\Fixtures\RealLangIntEnum;
 use Initearth\enum\think\tests\Fixtures\TestIntEnum;
 use Initearth\enum\think\tests\Fixtures\TestStringEnum;
 use Initearth\enum\think\tests\Fixtures\UnitEnumFixture;
+use PHPUnit\Framework\TestCase;
+use think\Container;
 
 final class EnumEnhanceTest extends TestCase
 {
@@ -58,9 +60,9 @@ final class EnumEnhanceTest extends TestCase
         self::assertFalse(TestIntEnum::hasValue(999));
     }
 
-    public function testHasNameIsCaseSensitiveEvenWhenLoose(): void
+    public function testHasNameIsCaseSensitive(): void
     {
-        self::assertFalse(TestIntEnum::hasName('moderator', false));
+        self::assertFalse(TestIntEnum::hasName('moderator'));
     }
 
     public function testFromName(): void
@@ -143,11 +145,6 @@ final class EnumEnhanceTest extends TestCase
         self::assertSame('自定义启用', RealLangIntEnum::ENABLED->description('custom'));
     }
 
-    public function testLegacyLowercaseKeyWithRealLangFacade(): void
-    {
-        self::assertSame('旧键真实翻译', LegacyRealLangEnum::ACTIVE->description());
-    }
-
     public function testToArrayWithRealLangFacade(): void
     {
         self::assertSame([
@@ -193,7 +190,6 @@ final class EnumEnhanceTest extends TestCase
         self::assertTrue(NumericStringEnum::hasValue('1'));
         self::assertTrue(NumericStringEnum::hasValue('01'));
         self::assertFalse(NumericStringEnum::hasAmbiguousValue('1'));
-        self::assertTrue(NumericStringEnum::hasAmbiguousValue('1', false));
         self::assertSame(NumericStringEnum::ONE, NumericStringEnum::guess('1'));
         self::assertSame(NumericStringEnum::LEAD, NumericStringEnum::guess('01'));
     }
@@ -202,11 +198,6 @@ final class EnumEnhanceTest extends TestCase
     {
         self::assertSame('草稿', CaseSensitiveValueEnum::DRAFT->description());
         self::assertSame('已发布', CaseSensitiveValueEnum::PUBLISHED->description());
-    }
-
-    public function testLegacyLowercaseTranslationKeyStillWorks(): void
-    {
-        self::assertSame('旧版翻译', LegacyKeyEnum::ACTIVE->description());
     }
 
     public function testEmptyTranslationFallsBackToName(): void
@@ -218,38 +209,46 @@ final class EnumEnhanceTest extends TestCase
     {
         self::assertNull(DuplicateValueEnum::tryFromValue(1));
         self::assertFalse(DuplicateValueEnum::hasValue(1));
-        self::assertFalse(DuplicateValueEnum::hasValue('1', false));
         self::assertTrue(DuplicateValueEnum::hasAmbiguousValue(1));
 
         try {
             DuplicateValueEnum::guess(1);
-            self::fail('Expected a ValueError from guess().');
-        } catch (\ValueError $error) {
-            self::assertStringContainsString('duplicate', $error->getMessage());
+            self::fail('Expected a DuplicateValueException from guess().');
+        } catch (DuplicateValueException $error) {
+            self::assertStringContainsString('duplicate backing value', $error->getMessage());
         }
 
         try {
             DuplicateValueEnum::fromValue(1);
-            self::fail('Expected a ValueError from fromValue().');
-        } catch (\ValueError $error) {
-            self::assertStringContainsString('duplicate', $error->getMessage());
+            self::fail('Expected a DuplicateValueException from fromValue().');
+        } catch (DuplicateValueException $error) {
+            self::assertStringContainsString('duplicate backing value', $error->getMessage());
         }
     }
 
     public function testDuplicateValueCannotBuildSelectArray(): void
     {
-        $this->expectException(\LogicException::class);
+        $this->expectException(DuplicateValueException::class);
         $this->expectExceptionMessage('duplicate backing values');
 
         DuplicateValueEnum::toSelectArray();
     }
 
-    public function testHasValueUsesStrictTypeMatchingByDefault(): void
+    public function testAssertUniqueValues(): void
+    {
+        TestIntEnum::assertUniqueValues();
+
+        $this->expectException(DuplicateValueException::class);
+        $this->expectExceptionMessage('duplicate backing values');
+
+        DuplicateValueEnum::assertUniqueValues();
+    }
+
+    public function testHasValueUsesStrictTypeMatching(): void
     {
         self::assertSame(['FIRST', 'SECOND'], DuplicateValueEnum::names());
         self::assertTrue(TestIntEnum::hasValue(1));
         self::assertFalse(TestIntEnum::hasValue('1'));
-        self::assertTrue(TestIntEnum::hasValue('1', false));
     }
 
     public function testTraitFallsBackToNameWithoutTranslation(): void
@@ -267,9 +266,11 @@ final class EnumEnhanceTest extends TestCase
 
         try {
             $container->delete('lang');
+            NoContainerEnum::clearDescriptionCache();
             self::assertSame('Active', NoContainerEnum::ACTIVE->description());
         } finally {
             $container->instance('lang', $lang);
+            NoContainerEnum::clearDescriptionCache();
         }
 
         self::assertSame('容器内翻译', NoContainerEnum::ACTIVE->description());
@@ -277,11 +278,9 @@ final class EnumEnhanceTest extends TestCase
 
     public function testUnitEnumIsRejectedByAllEntryPoints(): void
     {
-        $this->assertUnitEnumRejected(static fn() => UnitEnumFixture::tryFromName('X'));
-        $this->assertUnitEnumRejected(static fn() => UnitEnumFixture::X->description());
-        $this->assertUnitEnumRejected(static fn() => @UnitEnumFixture::X->value());
-        $this->assertUnitEnumRejected(static fn() => @UnitEnumFixture::X->name());
-        $this->assertUnitEnumRejected(static fn() => UnitEnumFixture::names());
+        $this->assertUnitEnumRejected(static fn () => UnitEnumFixture::tryFromName('X'));
+        $this->assertUnitEnumRejected(static fn () => UnitEnumFixture::X->description());
+        $this->assertUnitEnumRejected(static fn () => UnitEnumFixture::names());
     }
 
     public function testTryMethodsReturnNullInsteadOfThrowing(): void
@@ -299,46 +298,17 @@ final class EnumEnhanceTest extends TestCase
         self::assertSame(AmbiguousGuessEnum::VALUE, AmbiguousGuessEnum::tryGuess('VALUE'));
     }
 
-    public function testDeprecatedNameAndValueMethods(): void
-    {
-        $deprecations = [];
-        set_error_handler(static function (int $errno, string $errstr) use (&$deprecations): bool {
-            if ($errno !== E_USER_DEPRECATED) {
-                return false;
-            }
-
-            $deprecations[] = $errstr;
-
-            return true;
-        });
-
-        try {
-            self::assertSame('MODERATOR', TestIntEnum::MODERATOR->name());
-            self::assertSame(1, TestIntEnum::MODERATOR->value());
-        } finally {
-            restore_error_handler();
-        }
-
-        self::assertCount(2, $deprecations);
-        self::assertStringContainsString('$name', $deprecations[0]);
-        self::assertStringContainsString('$value', $deprecations[1]);
-    }
-
     public function testCustomTranslateKeyExample(): void
     {
         self::assertSame('启用', CustomKeyEnum::ACTIVE->description());
     }
 
-    public function testStringDuplicateValueIsAmbiguousInBothDirections(): void
+    public function testStringDuplicateValueIsAmbiguous(): void
     {
         self::assertTrue(DuplicateStringValueEnum::hasAmbiguousValue('1'));
         self::assertFalse(DuplicateStringValueEnum::hasAmbiguousValue(1));
-        self::assertTrue(DuplicateStringValueEnum::hasAmbiguousValue(1, false));
-        self::assertTrue(DuplicateStringValueEnum::hasAmbiguousValue('01', false));
         self::assertFalse(DuplicateStringValueEnum::hasValue('1'));
         self::assertFalse(DuplicateStringValueEnum::hasValue(1));
-        self::assertFalse(DuplicateStringValueEnum::hasValue(1, false));
-        self::assertFalse(DuplicateStringValueEnum::hasValue('01', false));
         self::assertNull(DuplicateStringValueEnum::tryFromValue('1'));
     }
 
@@ -362,11 +332,6 @@ final class EnumEnhanceTest extends TestCase
         self::assertSame(NumericStringEnum::LEAD, NumericStringEnum::tryGuess('01'));
     }
 
-    public function testEmptyPrimaryTranslationFallsBackToLegacyKey(): void
-    {
-        self::assertSame('旧键兜底', EmptyPrimaryWithLegacyEnum::ACTIVE->description());
-    }
-
     public function testNonStringLangValueFallsBackToName(): void
     {
         self::assertSame('Active', ArrayTranslationEnum::ACTIVE->description());
@@ -376,11 +341,6 @@ final class EnumEnhanceTest extends TestCase
     {
         self::assertSame('已启用', TestStringEnum::ACTIVE->description('CUSTOM'));
         self::assertSame('已启用', TestStringEnum::toSelectArray('CUSTOM')['active']);
-    }
-
-    public function testHasNameLooseStillFindsExactName(): void
-    {
-        self::assertTrue(TestIntEnum::hasName('MODERATOR', false));
     }
 
     public function testTryFromNameRejectsInvalidCaseNames(): void
@@ -400,5 +360,95 @@ final class EnumEnhanceTest extends TestCase
             ['name' => 'ACTIVE', 'value' => 'active', 'description' => '已启用'],
             ['name' => 'INACTIVE', 'value' => 'inactive', 'description' => 'Inactive'],
         ], TestStringEnum::toArray('custom'));
+    }
+
+    public function testRegistryProviderCanBeReplaced(): void
+    {
+        $provider = new class () implements TranslationProvider {
+            public function translate(string $key): ?string
+            {
+                return str_ends_with($key, '.s:active') ? '全局提供器' : null;
+            }
+
+            public function cacheKey(): string
+            {
+                return 'test-provider';
+            }
+        };
+
+        self::assertSame('激活', TestStringEnum::ACTIVE->description());
+
+        TranslationProviderRegistry::set($provider);
+        try {
+            // set() 自动清空描述缓存，无需手工失效
+            self::assertSame('全局提供器', TestStringEnum::ACTIVE->description());
+        } finally {
+            TranslationProviderRegistry::reset();
+        }
+
+        self::assertSame('激活', TestStringEnum::ACTIVE->description());
+    }
+
+    public function testThinkLangProviderCacheKeyFollowsContainerLang(): void
+    {
+        $provider = new ThinkLangProvider();
+        $container = Container::getInstance();
+        /** @var \think\Lang $lang */
+        $lang = $container->make('lang');
+        self::assertSame('zh-cn', $provider->cacheKey());
+
+        $replacement = clone $lang;
+        $replacement->setLangSet('en');
+
+        try {
+            $container->instance('lang', $replacement);
+            self::assertSame('en', $provider->cacheKey());
+        } finally {
+            $container->instance('lang', $lang);
+        }
+
+        self::assertSame('zh-cn', $provider->cacheKey());
+    }
+
+    public function testCrossEnumComparisonReturnsFalse(): void
+    {
+        self::assertFalse(TestIntEnum::ADMIN->is(TestStringEnum::ACTIVE));
+        self::assertTrue(TestIntEnum::ADMIN->isNot(TestStringEnum::ACTIVE));
+        self::assertFalse(TestIntEnum::ADMIN->isAny([TestStringEnum::ACTIVE]));
+    }
+
+    public function testOptions(): void
+    {
+        self::assertSame([
+            ['label' => '管理员', 'value' => 0],
+            ['label' => '主持人', 'value' => 1],
+            ['label' => '订阅用户', 'value' => 2],
+        ], TestIntEnum::options());
+
+        self::assertSame([
+            ['label' => 'One', 'value' => '1'],
+            ['label' => 'Lead', 'value' => '01'],
+        ], NumericStringEnum::options());
+    }
+
+    public function testDescriptionCacheIsCleared(): void
+    {
+        $state = new \stdClass();
+        $state->value = '缓存值';
+        TranslationProviderRegistry::set(new CallbackTranslationProvider(static fn (string $key): string => $state->value));
+        try {
+            TestStringEnum::clearDescriptionCache();
+            $first = TestStringEnum::ACTIVE->description();
+            self::assertSame('缓存值', $first);
+
+            $state->value = '新值';
+            self::assertSame($first, TestStringEnum::ACTIVE->description());
+
+            TestStringEnum::clearDescriptionCache();
+            self::assertSame('新值', TestStringEnum::ACTIVE->description());
+        } finally {
+            TranslationProviderRegistry::reset();
+            TestStringEnum::clearDescriptionCache();
+        }
     }
 }

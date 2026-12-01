@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Initearth\enum\think\support\enums;
 
+use Initearth\enum\think\support\contracts\EnhancedEnum;
 use Initearth\enum\think\support\traits\EnumEnhance;
 
-enum HttpStatusCode: int
+enum HttpStatusCode: int implements EnhancedEnum
 {
     use EnumEnhance;
 

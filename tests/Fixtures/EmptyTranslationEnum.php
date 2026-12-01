@@ -4,16 +4,18 @@ declare(strict_types=1);
 
 namespace Initearth\enum\think\tests\Fixtures;
 
+use Initearth\enum\think\support\contracts\EnhancedEnum;
+use Initearth\enum\think\support\contracts\TranslationProvider;
 use Initearth\enum\think\support\traits\EnumEnhance;
 
-enum EmptyTranslationEnum: string
+enum EmptyTranslationEnum: string implements EnhancedEnum
 {
     use EnumEnhance;
 
     case ACTIVE = 'active';
 
-    protected function translate(string $key): ?string
+    protected function translationProvider(): TranslationProvider
     {
-        return str_contains($key, '.') ? '' : null;
+        return new CallbackTranslationProvider(static fn (string $key): ?string => str_contains($key, '.') ? '' : null);
     }
 }

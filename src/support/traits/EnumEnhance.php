@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace Initearth\enum\think\support\traits;
 
-use think\Container;
-use think\facade\Lang;
+use Initearth\enum\think\support\contracts\EnhancedEnum;
+use Initearth\enum\think\support\contracts\TranslationProvider;
+use Initearth\enum\think\support\enums\ResolveMode;
+use Initearth\enum\think\support\exception\DuplicateValueException;
+use Initearth\enum\think\support\i18n\TranslationProviderRegistry;
+use Initearth\enum\think\support\internal\DescriptionCache;
+use Initearth\enum\think\support\internal\EnumIndex;
 
 /**
- * ThinkPHP 枚举增强 trait，默认使用 ThinkPHP 语言包读取描述。
+ * 枚举增强 trait：枚举语义由本 trait 提供，翻译来源由 TranslationProvider 提供。
  *
- * @phpstan-require-implements \BackedEnum
+ * @phpstan-require-implements EnhancedEnum
  *
  * @property-read string $name
  * @property-read int|string $value
@@ -22,54 +27,40 @@ trait EnumEnhance
     public const string DEFAULT_LOCALIZATION_GROUP = 'enums';
 
     /**
-     * @deprecated 请直接使用枚举原生只读属性 $name
+     * 可覆写此方法为单个枚举指定独立的翻译来源。
      */
-    #[\Deprecated(message: '请直接使用枚举原生只读属性 $name', since: '2.0')]
-    public function name(): string
+    protected function translationProvider(): TranslationProvider
     {
-        self::assertSupported();
-
-        return $this->name;
-    }
-
-    /**
-     * @deprecated 请直接使用枚举原生只读属性 $value
-     */
-    #[\Deprecated(message: '请直接使用枚举原生只读属性 $value', since: '2.0')]
-    public function value(): int|string
-    {
-        self::assertSupported();
-
-        return $this->value;
-    }
-
-    /**
-     * 读取 ThinkPHP 语言包中的描述；未配置或容器未初始化时返回 null。
-     * 可覆写此方法以适配其他多语言实现。
-     */
-    protected function translate(string $key): ?string
-    {
-        if (!class_exists(Lang::class) || !Container::getInstance()->has('lang')) {
-            return null;
-        }
-
-        $value = Lang::get($key);
-
-        return is_string($value) && $value !== $key ? $value : null;
+        return TranslationProviderRegistry::get();
     }
 
     public function description(string $localizationGroup = self::DEFAULT_LOCALIZATION_GROUP): string
     {
         self::assertSupported();
 
-        $description = $this->normalizeTranslation($this->translate($this->localizationKey($localizationGroup)));
+        $provider = $this->translationProvider();
+        $cacheKey = get_class($provider)
+            . "\0" . EnumIndex::valueKey($this->value)
+            . "\0" . strtolower($localizationGroup)
+            . "\0" . $provider->cacheKey();
 
-        if ($description === null) {
-            $description = $this->normalizeTranslation($this->translate($this->legacyLocalizationKey($localizationGroup)));
+        $cached = DescriptionCache::get(static::class, $cacheKey);
+        if ($cached !== null) {
+            return $cached;
         }
 
-        return $description
-            ?? ucwords(strtolower(str_replace('_', ' ', $this->name)));
+        $description = $this->normalizeTranslation(
+            $provider->translate($this->localizationKey($localizationGroup))
+        ) ?? ucwords(strtolower(str_replace('_', ' ', $this->name)));
+
+        DescriptionCache::set(static::class, $cacheKey, $description);
+
+        return $description;
+    }
+
+    public static function clearDescriptionCache(): void
+    {
+        DescriptionCache::clear(static::class);
     }
 
     private function normalizeTranslation(?string $value): ?string
@@ -82,37 +73,29 @@ trait EnumEnhance
      */
     protected function localizationKey(string $localizationGroup): string
     {
-        return strtolower($localizationGroup) . '.' . static::class . '.' . self::valueKey($this->value);
+        return strtolower($localizationGroup) . '.' . static::class . '.' . EnumIndex::valueKey($this->value);
     }
 
-    /**
-     * 兼容 v1.0 及更早版本全小写的语言包键。
-     */
-    protected function legacyLocalizationKey(string $localizationGroup): string
-    {
-        return strtolower($localizationGroup . '.' . static::class . '.' . $this->value);
-    }
-
-    public function is(self $enum): bool
+    public function is(\BackedEnum $enum): bool
     {
         self::assertSupported();
 
         return $this === $enum;
     }
 
-    public function isNot(self $enum): bool
+    public function isNot(\BackedEnum $enum): bool
     {
         return !$this->is($enum);
     }
 
     /**
-     * @param list<self> $enums
+     * @param list<\BackedEnum> $enums
      */
     public function isAny(array $enums): bool
     {
         self::assertSupported();
 
-        return array_any($enums, fn(self $enum): bool => $this === $enum);
+        return array_any($enums, fn (\BackedEnum $enum): bool => $this === $enum);
     }
 
     /**
@@ -120,7 +103,7 @@ trait EnumEnhance
      */
     public static function names(): array
     {
-        return self::index()['names'];
+        return EnumIndex::forClass(static::class)->names();
     }
 
     /**
@@ -128,61 +111,62 @@ trait EnumEnhance
      */
     public static function values(): array
     {
-        return self::index()['values'];
+        return EnumIndex::forClass(static::class)->values();
     }
 
     /**
-     * 两种模式都区分大小写（枚举 case 名是标识符）；$strict=false 仅保留历史实现。
+     * 枚举 case 名是标识符，始终区分大小写。
      */
-    public static function hasName(string $name, bool $strict = true): bool
+    public static function hasName(string $name): bool
     {
-        $index = self::index();
-
-        return $strict
-            ? isset($index['byName'][$name])
-            : array_any($index['names'], static fn(string $item): bool => $item === $name);
+        return EnumIndex::forClass(static::class)->caseByName($name) !== null;
     }
 
     /**
-     * 默认严格匹配类型；$strict=false 保留旧版宽松比较，可能把 '1' 当作 1。
-     * 当前模式下的歧义值始终返回 false，可用 hasAmbiguousValue() 单独判断。
+     * 严格匹配类型；歧义值返回 false，可用 hasAmbiguousValue() 单独判断。
      */
-    public static function hasValue(int|string $value, bool $strict = true): bool
+    public static function hasValue(int|string $value): bool
     {
-        $index = self::index();
-        if (self::isAmbiguous($index, $value, $strict)) {
-            return false;
+        return EnumIndex::forClass(static::class)->caseByValue($value) !== null;
+    }
+
+    /**
+     * 判断给定值是否命中多个 case（重复 backing value）。
+     */
+    public static function hasAmbiguousValue(int|string $value): bool
+    {
+        return EnumIndex::forClass(static::class)->hasDuplicateValue($value);
+    }
+
+    /**
+     * 供测试或启动自检使用：枚举定义中存在重复 backing value 时抛出异常。
+     */
+    public static function assertUniqueValues(): void
+    {
+        $index = EnumIndex::forClass(static::class);
+        if ($index->duplicateValues() !== []) {
+            throw DuplicateValueException::forEnum(static::class, $index->duplicateValues());
         }
-
-        return $strict
-            ? isset($index['byValue'][self::valueKey($value)])
-            : array_any($index['values'], static fn(int|string $item): bool => $item == $value);
-    }
-
-    /**
-     * 判断给定值在当前模式下是否命中多个 case。
-     * $strict=true 表示存在重复的 backing value；$strict=false 表示宽松比较命中多个。
-     */
-    public static function hasAmbiguousValue(int|string $value, bool $strict = true): bool
-    {
-        return self::isAmbiguous(self::index(), $value, $strict);
     }
 
     public static function tryFromName(string $name): ?static
     {
         self::assertSupported();
 
-        return array_find(static::cases(), static fn(self $case): bool => $case->name === $name);
+        /** @var static|null $case */
+        $case = EnumIndex::forClass(static::class)->caseByName($name);
+
+        return $case;
     }
 
     public static function tryFromValue(int|string $value): ?static
     {
-        $index = self::index();
-        if (self::isAmbiguous($index, $value, true)) {
-            return null;
-        }
+        self::assertSupported();
 
-        return $index['byValue'][self::valueKey($value)] ?? null;
+        /** @var static|null $case */
+        $case = EnumIndex::forClass(static::class)->caseByValue($value);
+
+        return $case;
     }
 
     /**
@@ -202,9 +186,8 @@ trait EnumEnhance
 
     public static function fromValue(int|string $value): static
     {
-        $index = self::index();
-        if (self::isAmbiguous($index, $value, true)) {
-            throw self::duplicateValueError($value);
+        if (self::hasAmbiguousValue($value)) {
+            throw DuplicateValueException::forValue(static::class, $value);
         }
 
         return self::tryFromValue($value)
@@ -220,13 +203,103 @@ trait EnumEnhance
             }
         }
 
-        $index = self::index();
-        if (self::isAmbiguous($index, $key, true)) {
-            throw self::duplicateValueError($key);
+        return self::fromValue($key);
+    }
+
+    public static function tryResolve(int|string $key, ResolveMode $mode = ResolveMode::AUTO): ?static
+    {
+        return match ($mode) {
+            ResolveMode::NAME => is_string($key) ? self::tryFromName($key) : null,
+            ResolveMode::VALUE => self::tryFromValue($key),
+            ResolveMode::AUTO => self::tryGuess($key),
+        };
+    }
+
+    public static function resolve(int|string $key, ResolveMode $mode = ResolveMode::AUTO): static
+    {
+        if ($mode === ResolveMode::NAME && !is_string($key)) {
+            throw new \ValueError("Name must be a string for enum \"" . static::class . '"');
         }
 
-        return self::tryFromValue($key)
+        return self::tryResolve($key, $mode)
             ?? throw new \ValueError("$key is illegal for enum \"" . static::class . '"');
+    }
+
+    /**
+     * @param list<int|string> $values
+     *
+     * @return list<static>
+     */
+    public static function fromValues(array $values): array
+    {
+        $cases = [];
+        $errors = [];
+
+        foreach ($values as $value) {
+            if (!is_int($value) && !is_string($value)) {
+                $errors[] = get_debug_type($value) . ' is not a valid backing value';
+                continue;
+            }
+
+            if (self::hasAmbiguousValue($value)) {
+                throw DuplicateValueException::forValue(static::class, $value);
+            }
+
+            $case = self::tryFromValue($value);
+            if ($case === null) {
+                $errors[] = "$value is not a valid backing value";
+                continue;
+            }
+
+            $cases[] = $case;
+        }
+
+        if ($errors !== []) {
+            throw new \ValueError(sprintf(
+                'Invalid backing values for enum "%s": %s',
+                static::class,
+                implode('; ', $errors)
+            ));
+        }
+
+        return $cases;
+    }
+
+    /**
+     * 按值建立 case 映射。歧义值与纯数字字符串键会被 PHP 数组规则处理，详见文档。
+     *
+     * @return array<int|string, static>
+     */
+    public static function map(): array
+    {
+        $index = EnumIndex::forClass(static::class);
+        $result = [];
+
+        /** @var list<static> $cases */
+        $cases = $index->cases();
+        foreach ($cases as $case) {
+            if (!$index->hasDuplicateValue($case->value)) {
+                $result[$case->value] = $case;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function labels(string $localizationGroup = self::DEFAULT_LOCALIZATION_GROUP): array
+    {
+        /** @var list<static> $cases */
+        $cases = EnumIndex::forClass(static::class)->cases();
+        $result = [];
+
+        foreach ($cases as $case) {
+            $result[$case->name] = $case->description($localizationGroup);
+        }
+
+        return $result;
     }
 
     /**
@@ -234,13 +307,35 @@ trait EnumEnhance
      */
     public static function toArray(string $localizationGroup = self::DEFAULT_LOCALIZATION_GROUP): array
     {
+        /** @var list<static> $cases */
+        $cases = EnumIndex::forClass(static::class)->cases();
+
         return array_map(
-            fn(self $item): array => [
+            static fn (self $item): array => [
                 'name'        => $item->name,
                 'value'       => $item->value,
                 'description' => $item->description($localizationGroup),
             ],
-            array_values(self::index()['byName'])
+            $cases
+        );
+    }
+
+    /**
+     * 面向前端组件的 label/value 列表，天然保留字符串值类型。
+     *
+     * @return list<array{label: string, value: int|string}>
+     */
+    public static function options(string $localizationGroup = self::DEFAULT_LOCALIZATION_GROUP): array
+    {
+        /** @var list<static> $cases */
+        $cases = EnumIndex::forClass(static::class)->cases();
+
+        return array_map(
+            static fn (self $item): array => [
+                'label' => $item->description($localizationGroup),
+                'value' => $item->value,
+            ],
+            $cases
         );
     }
 
@@ -251,14 +346,7 @@ trait EnumEnhance
      */
     public static function toSelectArray(string $localizationGroup = self::DEFAULT_LOCALIZATION_GROUP): array
     {
-        $duplicates = self::index()['duplicateValues'];
-        if ($duplicates !== []) {
-            throw new \LogicException(sprintf(
-                'Enum "%s" has duplicate backing values (%s) and cannot be converted to a select array',
-                static::class,
-                implode(', ', $duplicates)
-            ));
-        }
+        self::assertUniqueValues();
 
         return array_reduce(self::toArray($localizationGroup), static function (array $carry, array $item): array {
             $carry[$item['value']] = $item['description'];
@@ -267,104 +355,8 @@ trait EnumEnhance
         }, []);
     }
 
-    /**
-     * @return array{
-     *     names: list<string>,
-     *     values: list<int|string>,
-     *     byName: array<string, static>,
-     *     byValue: array<string, static>,
-     *     duplicateValues: array<string, int|string>
-     * }
-     */
-    private static function index(): array
-    {
-        /** @var array<string, array{names: list<string>, values: list<int|string>, byName: array<string, static>, byValue: array<string, static>, duplicateValues: array<string, int|string>}> $cache */
-        static $cache = [];
-
-        $class = static::class;
-        if (isset($cache[$class])) {
-            return $cache[$class];
-        }
-
-        self::assertBackedEnum($class);
-
-        $names = [];
-        $values = [];
-        $byName = [];
-        $byValue = [];
-        $duplicateValues = [];
-
-        foreach (static::cases() as $case) {
-            $names[] = $case->name;
-            $values[] = $case->value;
-            $byName[$case->name] = $case;
-
-            $key = self::valueKey($case->value);
-            if (array_key_exists($key, $byValue)) {
-                $duplicateValues[$key] = $case->value;
-            } else {
-                $byValue[$key] = $case;
-            }
-        }
-
-        return $cache[$class] = [
-            'names'           => $names,
-            'values'          => $values,
-            'byName'          => $byName,
-            'byValue'         => $byValue,
-            'duplicateValues' => $duplicateValues,
-        ];
-    }
-
     private static function assertSupported(): void
     {
-        self::assertBackedEnum(static::class);
-    }
-
-    private static function assertBackedEnum(string $class): void
-    {
-        if (!is_subclass_of($class, \BackedEnum::class)) {
-            throw new \LogicException(sprintf('"%s" must be a backed enum to use EnumEnhance', $class));
-        }
-    }
-
-    /**
-     * @param array{
-     *     names: list<string>,
-     *     values: list<int|string>,
-     *     byName: array<string, static>,
-     *     byValue: array<string, static>,
-     *     duplicateValues: array<string, int|string>
-     * } $index
-     */
-    private static function isAmbiguous(array $index, int|string $value, bool $strict): bool
-    {
-        if ($strict) {
-            return isset($index['duplicateValues'][self::valueKey($value)]);
-        }
-
-        $matches = 0;
-        foreach ($index['values'] as $caseValue) {
-            // 与 hasValue(false) 的宽松比较保持一致
-            if ($caseValue == $value && ++$matches > 1) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static function duplicateValueError(int|string $value): \ValueError
-    {
-        return new \ValueError(sprintf(
-            '%s is a duplicate backing value for enum "%s"; use a case name instead',
-            $value,
-            static::class
-        ));
-    }
-
-    private static function valueKey(int|string $value): string
-    {
-        return (is_int($value) ? 'i:' : 's:') . $value;
+        EnumIndex::assertBackedEnum(static::class);
     }
 }

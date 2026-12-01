@@ -1,3 +1,8 @@
 /vendor/
 /.phpunit.cache/
 /phpunit.xml
+/composer.lock
+/coverage.clover.xml
+/build/
+/.php-cs-fixer.cache
+/infection.log
