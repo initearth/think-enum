@@ -14,6 +14,12 @@ final class DuplicateValueException extends \LogicException
         parent::__construct($message);
     }
 
+    /**
+     * 为按值查找命中歧义创建异常。
+     *
+     * @param class-string $enumClass 枚举类名
+     * @param int|string   $value     重复的 backing value
+     */
     public static function forValue(string $enumClass, int|string $value): self
     {
         return new self(sprintf(

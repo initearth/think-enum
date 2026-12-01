@@ -265,6 +265,30 @@ composer infection        # 变异测试，需要 pcov/xdebug
 
 CI 在 PHP 8.4 / 8.5 与最高 / 最低依赖版本组合下运行测试、严格静态分析与代码风格检查。变更记录见 `CHANGELOG.md`。
 
+### API 文档
+
+API 文档由源码 PHPDoc 经 phpDocumentor 生成；推送到 `main` 后由 GitHub Actions 自动发布到 GitHub Pages。本地生成：
+
+```shell
+curl -fsSL https://github.com/phpDocumentor/phpDocumentor/releases/download/v3.10.0/phpDocumentor.phar -o tools/phpDocumentor.phar
+composer docs
+# 打开 .phpdoc/build/index.html
+```
+
+PHAR 与构建产物均已加入 `.gitignore`，无需提交到仓库。
+
+本地实时预览需要两个终端：一个监听源码变化并自动重建，另一个提供带自动刷新的静态服务。
+
+```shell
+# 终端 1：src/ 或 phpdoc.dist.xml 变化后自动重建
+composer docs-watch
+
+# 终端 2：任选一个空闲端口启动预览（路由脚本会注入 1 秒轮询的自动刷新）
+php -S 127.0.0.1:4511 -t .phpdoc/build tools/docs-server.php
+```
+
+打开 `http://127.0.0.1:4511/`；修改任意 `src/**/*.php` 的 PHPDoc 后，文档会自动重建并刷新页面。项目的 `process-timeout` 已设为 `0`，避免 Composer 在默认 300 秒后终止长驻的监听进程。
+
 ## License
 
 MIT

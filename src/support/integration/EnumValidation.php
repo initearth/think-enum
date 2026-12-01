@@ -12,8 +12,12 @@ use think\Validate;
  */
 final class EnumValidation
 {
+    /** 注册到 ThinkPHP 验证器的规则名。 */
     public const string RULE = 'enhanced_enum';
 
+    /**
+     * 注册 `enhanced_enum` 规则，按枚举的严格类型匹配校验值。
+     */
     public static function register(Validate $validate): void
     {
         $validate->extend(self::RULE, static function (mixed $value, string $rule): bool {

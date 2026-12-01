@@ -7,6 +7,9 @@ namespace Initearth\enum\think\support\enums;
 use Initearth\enum\think\support\contracts\EnhancedEnum;
 use Initearth\enum\think\support\traits\EnumEnhance;
 
+/**
+ * 常用 HTTP 状态码枚举，取自 Symfony HttpFoundation Response。
+ */
 enum HttpStatusCode: int implements EnhancedEnum
 {
     use EnumEnhance;

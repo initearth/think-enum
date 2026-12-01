@@ -7,6 +7,8 @@ namespace Initearth\enum\think\support\internal;
 /**
  * 枚举描述缓存。枚举本身不允许声明属性，因此缓存按类名存放在独立类中。
  * 采用 LRU 淘汰，避免长驻进程反复切换语言时无限增长。
+ *
+ * @internal
  */
 final class DescriptionCache
 {

@@ -13,6 +13,9 @@ use think\Lang;
  */
 final class ThinkLangProvider implements TranslationProvider
 {
+    /**
+     * 从 ThinkPHP 语言包读取文案；容器未初始化或键不存在时返回 null。
+     */
     public function translate(string $key): ?string
     {
         $lang = self::lang();

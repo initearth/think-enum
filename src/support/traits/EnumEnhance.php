@@ -34,6 +34,11 @@ trait EnumEnhance
         return TranslationProviderRegistry::get();
     }
 
+    /**
+     * 返回当前 case 的描述文案，未配置翻译时回退为根据 name 生成的文案。
+     *
+     * @param string $localizationGroup 语言包分组名
+     */
     public function description(string $localizationGroup = self::DEFAULT_LOCALIZATION_GROUP): string
     {
         self::assertSupported();
@@ -58,6 +63,9 @@ trait EnumEnhance
         return $description;
     }
 
+    /**
+     * 清空当前枚举类的描述缓存。
+     */
     public static function clearDescriptionCache(): void
     {
         DescriptionCache::clear(static::class);
@@ -76,6 +84,9 @@ trait EnumEnhance
         return strtolower($localizationGroup) . '.' . static::class . '.' . EnumIndex::valueKey($this->value);
     }
 
+    /**
+     * 与另一个枚举实例比较；跨枚举比较返回 false。
+     */
     public function is(\BackedEnum $enum): bool
     {
         self::assertSupported();
@@ -83,6 +94,9 @@ trait EnumEnhance
         return $this === $enum;
     }
 
+    /**
+     * is() 的否定形式。
+     */
     public function isNot(\BackedEnum $enum): bool
     {
         return !$this->is($enum);
@@ -149,6 +163,9 @@ trait EnumEnhance
         }
     }
 
+    /**
+     * 按名称查找 case，未找到返回 null。
+     */
     public static function tryFromName(string $name): ?static
     {
         self::assertSupported();
@@ -159,6 +176,9 @@ trait EnumEnhance
         return $case;
     }
 
+    /**
+     * 严格按类型查找 case，未找到或存在歧义时返回 null。
+     */
     public static function tryFromValue(int|string $value): ?static
     {
         self::assertSupported();
@@ -178,12 +198,23 @@ trait EnumEnhance
             ?? self::tryFromValue($key);
     }
 
+    /**
+     * 按名称实例化 case。
+     *
+     * @throws \ValueError 名称不存在时抛出
+     */
     public static function fromName(string $name): static
     {
         return self::tryFromName($name)
             ?? throw new \ValueError("$name is not a valid backing name for enum \"" . static::class . '"');
     }
 
+    /**
+     * 严格按类型实例化 case。
+     *
+     * @throws \ValueError            值不存在时抛出
+     * @throws DuplicateValueException 值存在歧义时抛出
+     */
     public static function fromValue(int|string $value): static
     {
         if (self::hasAmbiguousValue($value)) {
@@ -194,6 +225,12 @@ trait EnumEnhance
             ?? throw new \ValueError("$value is not a valid backing value for enum \"" . static::class . '"');
     }
 
+    /**
+     * 先按 name、再按 value 实例化 case，name 优先。
+     *
+     * @throws \ValueError            未匹配时抛出
+     * @throws DuplicateValueException 值存在歧义时抛出
+     */
     public static function guess(int|string $key): static
     {
         if (is_string($key)) {
@@ -206,6 +243,9 @@ trait EnumEnhance
         return self::fromValue($key);
     }
 
+    /**
+     * 按指定模式查找 case，未匹配时返回 null。
+     */
     public static function tryResolve(int|string $key, ResolveMode $mode = ResolveMode::AUTO): ?static
     {
         return match ($mode) {
@@ -215,6 +255,12 @@ trait EnumEnhance
         };
     }
 
+    /**
+     * tryResolve() 的异常版本，未匹配时抛出 \ValueError。
+     *
+     * @throws \ValueError            未匹配或 NAME 模式收到非字符串时抛出
+     * @throws DuplicateValueException 值存在歧义时抛出
+     */
     public static function resolve(int|string $key, ResolveMode $mode = ResolveMode::AUTO): static
     {
         if ($mode === ResolveMode::NAME && !is_string($key)) {
@@ -226,9 +272,14 @@ trait EnumEnhance
     }
 
     /**
-     * @param list<int|string> $values
+     * 批量按 backing value 实例化，非法值会聚合后一次性报告。
+     *
+     * @param list<int|string> $values 待实例化的值列表
      *
      * @return list<static>
+     *
+     * @throws \ValueError            存在非法值时抛出
+     * @throws DuplicateValueException 值存在歧义时抛出
      */
     public static function fromValues(array $values): array
     {
@@ -287,6 +338,8 @@ trait EnumEnhance
     }
 
     /**
+     * 返回 case 名称到描述的映射。
+     *
      * @return array<string, string>
      */
     public static function labels(string $localizationGroup = self::DEFAULT_LOCALIZATION_GROUP): array
@@ -303,6 +356,8 @@ trait EnumEnhance
     }
 
     /**
+     * 返回适合文档展示的 case 明细列表。
+     *
      * @return list<array{name: string, value: int|string, description: string}>
      */
     public static function toArray(string $localizationGroup = self::DEFAULT_LOCALIZATION_GROUP): array
@@ -343,6 +398,8 @@ trait EnumEnhance
      * 注意：PHP 数组会把纯数字字符串键转成整数，键类型可能与 $case->value 不同。
      *
      * @return array<int|string, string>
+     *
+     * @throws DuplicateValueException 存在重复值时抛出
      */
     public static function toSelectArray(string $localizationGroup = self::DEFAULT_LOCALIZATION_GROUP): array
     {

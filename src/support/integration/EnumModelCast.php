@@ -12,6 +12,9 @@ namespace Initearth\enum\think\support\integration;
  */
 trait EnumModelCast
 {
+    /**
+     * 在模型的 initialize() 中调用，让枚举字段读取时输出描述。
+     */
     public function initializeEnumCast(): void
     {
         $this->withEnumRead('description');

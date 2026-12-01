@@ -6,6 +6,8 @@ namespace Initearth\enum\think\support\internal;
 
 /**
  * 枚举索引：按枚举类缓存 cases、name/value 映射以及重复值信息。
+ *
+ * @internal
  */
 final class EnumIndex
 {

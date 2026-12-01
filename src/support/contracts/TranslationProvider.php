@@ -9,6 +9,11 @@ namespace Initearth\enum\think\support\contracts;
  */
 interface TranslationProvider
 {
+    /**
+     * 按 key 读取文案；返回 null 时由调用方回退为默认描述。
+     *
+     * @param string $key 形如 `enums.App\Enums\UserType.i:0` 的翻译键
+     */
     public function translate(string $key): ?string;
 
     /**

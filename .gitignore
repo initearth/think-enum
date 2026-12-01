@@ -4,5 +4,7 @@
 /composer.lock
 /coverage.clover.xml
 /build/
+/.phpdoc/
+/tools/phpDocumentor.phar
 /.php-cs-fixer.cache
 /infection.log

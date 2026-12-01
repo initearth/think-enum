@@ -49,12 +49,15 @@
     "cs-fix": "php-cs-fixer fix --ansi",
     "infection": "infection --threads=4 --min-msi=60",
     "coverage": "phpunit --coverage-clover coverage.clover.xml",
-    "coverage-check": "phpunit --coverage-clover coverage.clover.xml && php tools/check-coverage.php coverage.clover.xml 80"
+    "coverage-check": "phpunit --coverage-clover coverage.clover.xml && php tools/check-coverage.php coverage.clover.xml 80",
+    "docs": "php tools/phpDocumentor.phar run -c phpdoc.dist.xml",
+    "docs-watch": "php tools/docs-watch.php"
   },
   "config": {
     "allow-plugins": {
       "infection/extension-installer": true
     },
+    "process-timeout": 0,
     "sort-packages": true
   }
 }
