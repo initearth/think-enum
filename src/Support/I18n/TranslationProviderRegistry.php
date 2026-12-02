@@ -14,6 +14,8 @@ final class TranslationProviderRegistry
 {
     private static ?TranslationProvider $provider = null;
 
+    private static int $generation = 1;
+
     /**
      * 返回当前全局提供器，首次调用时惰性创建 ThinkLangProvider。
      */
@@ -28,6 +30,7 @@ final class TranslationProviderRegistry
     public static function set(TranslationProvider $provider): void
     {
         self::$provider = $provider;
+        ++self::$generation;
         DescriptionCache::clearAll();
     }
 
@@ -37,7 +40,13 @@ final class TranslationProviderRegistry
     public static function reset(): void
     {
         self::$provider = null;
+        ++self::$generation;
         DescriptionCache::clearAll();
+    }
+
+    public static function generation(): int
+    {
+        return self::$generation;
     }
 
     /**

@@ -8,10 +8,10 @@ use Initearth\ThinkEnum\Support\Contracts\EnhancedEnum;
 use Initearth\ThinkEnum\Support\Contracts\TranslationProvider;
 use Initearth\ThinkEnum\Support\Enums\ResolveMode;
 use Initearth\ThinkEnum\Support\Exception\DuplicateValueException;
+use Initearth\ThinkEnum\Support\I18n\EnumDescriptionResolver;
 use Initearth\ThinkEnum\Support\I18n\TranslationProviderRegistry;
 use Initearth\ThinkEnum\Support\Internal\DescriptionCache;
 use Initearth\ThinkEnum\Support\Internal\EnumIndex;
-use Initearth\ThinkEnum\Support\Key\EnumTranslationKey;
 
 /**
  * 枚举增强 trait：枚举语义由本 trait 提供，翻译来源由 TranslationProvider 提供。
@@ -36,7 +36,17 @@ trait EnumEnhance
     }
 
     /**
-     * 返回当前 case 的描述文案，未配置翻译时回退为根据 name 生成的文案。
+     * 枚举内置文案，优先级低于外部翻译，高于 name 回退。
+     *
+     * @return array<int|string, string>
+     */
+    protected static function defaultMessages(string $localizationGroup): array
+    {
+        return [];
+    }
+
+    /**
+     * 返回当前 case 的描述文案，未配置翻译时回退为内置文案或根据 name 生成的文案。
      *
      * @param string $localizationGroup 语言包分组名
      */
@@ -45,17 +55,19 @@ trait EnumEnhance
         self::assertSupported();
 
         $provider = $this->translationProvider();
-        $translationKey = $this->localizationKey($localizationGroup);
-        $cacheKey = get_class($provider) . "\0" . $translationKey . "\0" . $provider->cacheKey();
+        $cacheKey = EnumDescriptionResolver::cacheKey($this, $localizationGroup, $provider);
 
         $cached = DescriptionCache::get(static::class, $cacheKey);
         if ($cached !== null) {
             return $cached;
         }
 
-        $description = $this->normalizeTranslation(
-            $provider->translate($translationKey)
-        ) ?? ucwords(strtolower(str_replace('_', ' ', $this->name)));
+        $description = EnumDescriptionResolver::resolve(
+            $this,
+            $localizationGroup,
+            $provider,
+            static::defaultMessages($localizationGroup),
+        );
 
         DescriptionCache::set(static::class, $cacheKey, $description);
 
@@ -68,21 +80,6 @@ trait EnumEnhance
     public static function clearDescriptionCache(): void
     {
         DescriptionCache::clear(static::class);
-    }
-
-    private function normalizeTranslation(?string $value): ?string
-    {
-        return ($value === null || $value === '') ? null : $value;
-    }
-
-    /**
-     * 构造翻译键；歧义值追加 case 名称以区分同值 case。
-     */
-    protected function localizationKey(string $localizationGroup): string
-    {
-        $ambiguous = EnumIndex::forClass(static::class)->hasDuplicateValue($this->value);
-
-        return EnumTranslationKey::forCase($this, $localizationGroup, $ambiguous ? $this->name : null);
     }
 
     /**

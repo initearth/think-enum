@@ -24,4 +24,9 @@ final class CallbackTranslationProvider implements TranslationProvider
     {
         return '';
     }
+
+    public function identity(): string
+    {
+        return self::class;
+    }
 }

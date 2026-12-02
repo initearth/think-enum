@@ -33,6 +33,11 @@ final class ThinkLangProvider implements TranslationProvider
         return self::lang()?->getLangSet() ?? '';
     }
 
+    public function identity(): string
+    {
+        return self::class;
+    }
+
     private static function lang(): ?Lang
     {
         if (!class_exists(Container::class) || !class_exists(Lang::class)) {

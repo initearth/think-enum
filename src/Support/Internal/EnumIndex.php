@@ -74,6 +74,19 @@ final class EnumIndex
         return self::$cache[$class] ??= self::build($class);
     }
 
+    /**
+     * @param class-string $class
+     */
+    public static function clear(string $class): void
+    {
+        unset(self::$cache[$class]);
+    }
+
+    public static function clearAll(): void
+    {
+        self::$cache = [];
+    }
+
     public static function assertBackedEnum(string $class): void
     {
         if (!is_subclass_of($class, \BackedEnum::class)) {

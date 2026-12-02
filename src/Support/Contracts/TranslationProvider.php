@@ -20,4 +20,9 @@ interface TranslationProvider
      * 描述缓存的命名空间；语言切换时必须变化。
      */
     public function cacheKey(): string;
+
+    /**
+     * 提供器实现的稳定标识，用于构造跨层缓存键。
+     */
+    public function identity(): string;
 }

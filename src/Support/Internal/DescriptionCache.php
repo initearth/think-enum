@@ -62,8 +62,8 @@ final class DescriptionCache
 
     private static function trim(): void
     {
-        while (count(self::$cache) > self::$maxEntries) {
-            array_shift(self::$cache);
+        if (count(self::$cache) > self::$maxEntries) {
+            self::$cache = array_slice(self::$cache, -self::$maxEntries, null, true);
         }
     }
 

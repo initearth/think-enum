@@ -15,6 +15,7 @@ use Initearth\ThinkEnum\Tests\Fixtures\CallbackTranslationProvider;
 use Initearth\ThinkEnum\Tests\Fixtures\CaseSensitiveValueEnum;
 use Initearth\ThinkEnum\Tests\Fixtures\ConstAliasEnum;
 use Initearth\ThinkEnum\Tests\Fixtures\CustomKeyEnum;
+use Initearth\ThinkEnum\Tests\Fixtures\DefaultMessageEnum;
 use Initearth\ThinkEnum\Tests\Fixtures\DuplicateStringValueEnum;
 use Initearth\ThinkEnum\Tests\Fixtures\DuplicateValueEnum;
 use Initearth\ThinkEnum\Tests\Fixtures\EmptyTranslationEnum;
@@ -374,6 +375,11 @@ final class EnumEnhanceTest extends TestCase
             {
                 return 'test-provider';
             }
+
+            public function identity(): string
+            {
+                return self::class;
+            }
         };
 
         self::assertSame('激活', TestStringEnum::ACTIVE->description());
@@ -450,5 +456,39 @@ final class EnumEnhanceTest extends TestCase
             TranslationProviderRegistry::reset();
             TestStringEnum::clearDescriptionCache();
         }
+    }
+
+    public function testDefaultMessagesAreUsedWhenTranslationMisses(): void
+    {
+        TranslationProviderRegistry::set(new CallbackTranslationProvider(static fn (string $key): ?string => null));
+        try {
+            self::assertSame('内置启用', DefaultMessageEnum::ACTIVE->description());
+            self::assertSame('内置停用', DefaultMessageEnum::INACTIVE->description());
+        } finally {
+            TranslationProviderRegistry::reset();
+            DefaultMessageEnum::clearDescriptionCache();
+        }
+    }
+
+    public function testGenerationChangesWhenProviderChanges(): void
+    {
+        $before = TranslationProviderRegistry::generation();
+
+        TranslationProviderRegistry::set(new CallbackTranslationProvider(static fn (string $key): string => '第一'));
+        self::assertSame($before + 1, TranslationProviderRegistry::generation());
+
+        TranslationProviderRegistry::reset();
+        self::assertSame($before + 2, TranslationProviderRegistry::generation());
+    }
+
+    public function testProviderReplacementWithoutCacheKeyChangeIsInvalidated(): void
+    {
+        TranslationProviderRegistry::set(new CallbackTranslationProvider(static fn (string $key): string => '第一'));
+        self::assertSame('第一', TestStringEnum::ACTIVE->description());
+
+        TranslationProviderRegistry::set(new CallbackTranslationProvider(static fn (string $key): string => '第二'));
+        self::assertSame('第二', TestStringEnum::ACTIVE->description());
+
+        TranslationProviderRegistry::reset();
     }
 }
