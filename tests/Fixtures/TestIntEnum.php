@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Initearth\ThinkEnum\Tests\Fixtures;
 
 use Initearth\ThinkEnum\Support\Contracts\EnhancedEnum;
-use Initearth\ThinkEnum\Support\Contracts\TranslationProvider;
 use Initearth\ThinkEnum\Support\Traits\EnumEnhance;
 
 enum TestIntEnum: int implements EnhancedEnum
@@ -15,13 +14,4 @@ enum TestIntEnum: int implements EnhancedEnum
     case ADMIN = 0;
     case MODERATOR = 1;
     case SUBSCRIBER = 2;
-
-    protected function translationProvider(): TranslationProvider
-    {
-        return new CallbackTranslationProvider(static fn (string $key): ?string => [
-            'enums.' . self::class . '.i:0' => '管理员',
-            'enums.' . self::class . '.i:1' => '主持人',
-            'enums.' . self::class . '.i:2' => '订阅用户',
-        ][$key] ?? null);
-    }
 }

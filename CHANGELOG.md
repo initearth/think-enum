@@ -2,6 +2,32 @@
 
 本项目按全新开发方式维护，不保留历史兼容分支。版本号遵循语义化版本规范。
 
+## [4.0.0] - 2026-12-03
+
+### Added
+
+- ThinkPHP 8.1 原生 `EnumService`：`register()` 绑定翻译提供器、描述缓存与解析器别名，`boot()` 监听 `HttpEnd` 清理缓存
+- 可发布的默认配置 `config/think_enum.php`，通过 `extra.think.config` 注册
+- IDE 友好门面 `Initearth\ThinkEnum\Facade\EnumDescription`，提供完整 `@method` PHPDoc
+- PHPStan Level 9 配置 `phpstan.neon` 与 ThinkPHP 容器/模型 stub
+- Pest 3 / PHPUnit 11 测试栈及核心类单元测试
+- `.github/workflows/ci.yml`：PHP 8.4 下运行 Composer 校验、PHPStan 与 Pest
+
+### Changed
+
+- 全面改为构造器依赖注入：移除 `Container::getInstance()`、`TranslationProviderRegistry` 与全局描述缓存
+- 描述 API 改为显式注入 `EnumDescriptionResolver`：`describe()`、`labels()`、`toArray()`、`options()`、`toSelectArray()`
+- `ThinkLangProvider`、`EnumLangLoader`、`EnumValidation` 改为实例服务；模型 trait 要求实现 `enumDescriptionResolver()`
+- 描述缓存迁移到 `Initearth\ThinkEnum\Support\I18n\DescriptionCache` 实例，可通过属性钩子配置容量
+- `EnumIndex` 用不对称可见性暴露不可变元数据，移除一组 getter
+- `EnumModelCast::initializeEnumCast()` 标记 `#[\Deprecated]`
+
+### Removed
+
+- `TranslationProviderRegistry` 与 `Initearth\ThinkEnum\Support\Internal\DescriptionCache`
+- 枚举上的 `translationProvider()`、`description()`、`clearDescriptionCache()` 覆写入口
+- 覆盖率与变异测试配置：`infection.json5`、`tools/check-coverage.php`、相关 Composer 脚本与 CI 步骤
+
 ## [3.1.0] - 2026-12-02
 
 ### Fixed

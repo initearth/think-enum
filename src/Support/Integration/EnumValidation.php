@@ -18,18 +18,18 @@ final class EnumValidation
     /**
      * 注册 `enhanced_enum` 规则，按枚举的严格类型匹配校验值。
      */
-    public static function register(Validate $validate): void
+    public function register(Validate $validate): void
     {
-        $validate->extend(self::RULE, static function (mixed $value, string $rule): bool {
-            if (!is_subclass_of($rule, EnhancedEnum::class)) {
-                return false;
-            }
+        $validate->extend(
+            self::RULE,
+            static function (array|bool|float|int|object|string|null $value, string $rule): bool {
+                if (!is_int($value) && !is_string($value)) {
+                    return false;
+                }
 
-            if (!is_int($value) && !is_string($value)) {
-                return false;
-            }
-
-            return $rule::hasValue($value);
-        }, ':attribute 必须是有效的 :rule 枚举');
+                return is_subclass_of($rule, EnhancedEnum::class) && $rule::hasValue($value);
+            },
+            ':attribute 必须是有效的 :rule 枚举'
+        );
     }
 }

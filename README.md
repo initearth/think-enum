@@ -1,23 +1,48 @@
 # think-enum
 
-基于 ThinkPHP 8.1+ / PHP 8.4+ 的枚举增强工具。原生 `BackedEnum` 负责取值，本包提供统一的描述、实例化、比较与批量导出 API。
+基于 ThinkPHP 8.1+ / PHP 8.4+ 的枚举增强工具。原生 `BackedEnum` 负责取值，本包提供纯粹的枚举语义；描述渲染由显式注入的解析器负责。
 
 ## 概览
 
-- 扩展原生 `BackedEnum`，提供实例化、校验、比较与导出方法
-- 描述来自 ThinkPHP 语言包，通过 `TranslationProvider` 解耦，可替换
-- 重复 backing value 有统一的异常策略与自检入口
-- 面向前端组件的 `options()`、`map()`、`labels()`，以及按语言集失效的描述缓存
-- `ResolveMode` 显式控制按名称/值/自动解析；`fromValues()` 批量实例化
-- ThinkPHP 模型字段转换与严格枚举验证规则集成
+- 原生 `BackedEnum` + 细粒度契约，核心零全局依赖、零助手函数；Service 自动注册，门面仅作可选静态代理
+- 描述来源通过 `TranslationProvider` 注入，`EnumDescriptionResolver` 负责解析与缓存
+- 描述缓存是实例状态，可按请求创建/销毁，不污染常驻进程
+- PHP 8.4 属性钩子、不对称可见性、交集类型与 `#[\Deprecated]` 已用于核心对象
+- 严格区分 `1` 与 `'1'`；重复 backing value 有统一异常策略
+- 面向前端的 `options()`、`map()`、`labels()` 与严格验证规则
 
 ## 安装
 
 ```shell
 composer require initearth/think-enum
+php think service:discover
+php think vendor:publish
 ```
 
-环境要求：PHP 8.4+，ThinkPHP 8.1+。作为库项目，本仓库不提交 `composer.lock`；CI 分别验证依赖的最高版本与最低版本。
+`service:discover` 根据 `extra.think.services` 自动注册 `EnumService`；`vendor:publish` 根据 `extra.think.config` 把默认配置复制到宿主项目 `config/think_enum.php`。配置键为 `think_enum`，不发布时扩展也会使用内置默认值。
+
+环境要求：PHP 8.4+、ThinkPHP 8.1+。
+
+## Service 与门面
+
+`EnumService::register()` 通过 `$this->app->bind()` 绑定：
+
+- `TranslationProvider` → 配置指定的实现，默认 `ThinkLangProvider`
+- `DescriptionCache` → 按 `think_enum.description_cache.max_entries` 构造的实例
+- `think-enum` → `EnumDescriptionResolver`，供门面调用
+
+`boot()` 监听 `think\event\HttpEnd`，在请求结束时清理描述缓存，避免 Think-Swoole 常驻进程跨请求污染。若 `clear_on_http_end` 设为 `false`，则不监听。
+
+宿主项目可使用门面：
+
+```php
+use Initearth\ThinkEnum\Facade\EnumDescription;
+
+EnumDescription::describe(UserType::MODERATOR);
+EnumDescription::clear();
+```
+
+门面带完整 `@method` PHPDoc，IDE 可直接补全解析器的公开方法；业务逻辑仍推荐构造器注入 `EnumDescriptionResolver`。
 
 ## 定义枚举
 
@@ -41,7 +66,28 @@ enum UserType: int implements EnhancedEnum
 }
 ```
 
-`EnhancedEnum` 是纯组合契约，由 `DescribableEnum`、`ComparableEnum`、`ResolvableEnum` 与 `ExportableEnum` 组成。只需要其中一部分能力的外部包可以单独依赖细粒度契约，实现仍由 `EnumEnhance` trait 提供。
+`EnhancedEnum` 由 `DescribableEnum`、`ComparableEnum`、`ResolvableEnum`、`ExportableEnum` 组合而成。
+
+## 构造描述解析器（组合根）
+
+所有依赖都在应用启动/组合根创建；业务代码只接收 `EnumDescriptionResolver`：
+
+```php
+use Initearth\ThinkEnum\Support\I18n\DescriptionCache;
+use Initearth\ThinkEnum\Support\I18n\EnumDescriptionResolver;
+use Initearth\ThinkEnum\Support\I18n\ThinkLangProvider;
+use think\Container;
+
+/** @var \think\Lang $lang */
+$lang = Container::getInstance()->make('lang');
+
+$descriptions = new EnumDescriptionResolver(
+    new ThinkLangProvider($lang),
+    new DescriptionCache(256)
+);
+```
+
+`DescriptionCache` 是实例对象；在 Think-Swoole 中建议按请求绑定或每次注入新实例。枚举索引只缓存类元数据，不缓存请求上下文。
 
 ## 基础取值与校验
 
@@ -58,23 +104,22 @@ UserType::hasName('MODERATOR'); // true，始终区分大小写
 ## 实例化与比较
 
 ```php
-$enum = UserType::fromName('MODERATOR');  // 按 name 实例化
-$enum = UserType::fromValue(1);           // 按 value 实例化
-$enum = UserType::guess(1);               // 先按 name、再按 value
+$enum = UserType::fromName('MODERATOR');
+$enum = UserType::fromValue(1);
+$enum = UserType::guess(1);
 
-// 无需异常时使用 try* 系列，未匹配返回 null
-UserType::tryFromValue('1'); // null
-UserType::tryGuess('NOT_EXIST'); // null
+UserType::tryFromValue('1');      // null
+UserType::tryGuess('NOT_EXIST');  // null
 
-$enum->description();                        // '主持人'
+$enum->describe($descriptions);              // '主持人'
 $enum->is(UserType::MODERATOR);              // true
 $enum->isNot(UserType::ADMINISTRATOR);       // true
 $enum->isAny([UserType::MODERATOR, UserType::SUBSCRIBER]); // true
 ```
 
-`guess()` / `tryGuess()` 优先按 name 匹配，因此若某字符串值恰好等于另一个 case 的 name，name 优先。`is()` / `isAny()` 接受任意 `BackedEnum`；与不同枚举比较时返回 `false`，不会抛异常。
+`guess()` / `tryGuess()` 优先按 name 匹配；`is()` / `isAny()` 接受任意 `BackedEnum`，跨枚举比较返回 `false`。
 
-非法的 name 或 value 会抛出 `\ValueError`。
+非法 name 或 value 抛出 `\ValueError`；歧义值抛出 `DuplicateValueException`。
 
 ## 描述与多语言
 
@@ -87,7 +132,7 @@ return [
 ];
 ```
 
-然后在语言目录（如 `lang/zh-cn/`）创建 `enums.php`，以分组名为第一层键，以「枚举类名.值类型前缀:枚举值」为第二层键。`i:` 表示整数、`s:` 表示字符串，用于区分 `1` 与 `'1'`，同时保留原始大小写：
+在语言目录创建 `enums.php`，`i:` 表示整数值，`s:` 表示字符串值：
 
 ```php
 <?php
@@ -103,35 +148,51 @@ return [
 ];
 ```
 
-调用 `description()`、`toArray()`、`options()` 或 `toSelectArray()` 时按当前语言集读取；未配置时回退为根据 name 生成的文案，例如 `HTTP_NOT_FOUND` → `Http Not Found`。可通过第二个参数指定分组：
+调用方式：
 
 ```php
-$enum->description('custom');
-UserType::toSelectArray('custom');
+$enum->describe($descriptions);
+$enum->describe($descriptions, 'custom');
+
+UserType::labels($descriptions);
+UserType::toArray($descriptions);
+UserType::options($descriptions);
+UserType::toSelectArray($descriptions, 'custom');
 ```
+
+未配置翻译时回退为内置文案或根据 name 生成的文案，例如 `HTTP_NOT_FOUND` → `Http Not Found`。
 
 ### 替换翻译来源
 
-枚举描述通过 `TranslationProvider` 获取，默认实现是 `ThinkLangProvider`。可全局替换：
+不再有全局 provider 注册表；不同作用域使用不同的解析器实例即可天然隔离：
 
 ```php
 use Initearth\ThinkEnum\Support\Contracts\TranslationProvider;
-use Initearth\ThinkEnum\Support\I18n\TranslationProviderRegistry;
+use Initearth\ThinkEnum\Support\I18n\DescriptionCache;
+use Initearth\ThinkEnum\Support\I18n\EnumDescriptionResolver;
 
-TranslationProviderRegistry::set(new class implements TranslationProvider {
+$provider = new class () implements TranslationProvider {
     public function translate(string $key): ?string
     {
-        return /* 从任意来源读取文案 */ null;
+        return null;
     }
 
     public function cacheKey(): string
     {
-        return 'my-source'; // 语言切换时必须变化
+        return 'my-source';
     }
-});
+
+    public function identity(): string
+    {
+        return self::class;
+    }
+};
+
+$scoped = new EnumDescriptionResolver($provider, new DescriptionCache());
+$enum->describe($scoped); // 不会影响其他解析器
 ```
 
-也可只覆盖单个枚举的 `protected translationProvider()` 方法。`ThinkLangProvider` 在 ThinkPHP 容器未初始化时返回 `null`，描述自动回退，不会报错。
+`cacheKey()` 变化时缓存自动隔离；同一解析器内可调用 `forgetEnum(UserType::class)` 或 `clear()` 主动失效。
 
 ## 高级查询
 
@@ -141,18 +202,17 @@ use Initearth\ThinkEnum\Support\Enums\ResolveMode;
 UserType::resolve('ADMINISTRATOR');                  // 自动：先 name，再 value
 UserType::resolve(1, ResolveMode::VALUE);            // 仅按 value
 UserType::tryResolve(1, ResolveMode::NAME);          // null
-
-UserType::fromValues([0, 1]);                        // [UserType::ADMINISTRATOR, UserType::MODERATOR]
+UserType::fromValues([0, 1]);                        // [case, case]
 UserType::map();                                     // [0 => case, 1 => case, ...]
-UserType::labels();                                  // ['ADMINISTRATOR' => '管理员', ...]
+UserType::labels($descriptions);                     // ['ADMINISTRATOR' => '管理员', ...]
 ```
 
-`resolve()` 在无效输入时抛出 `\ValueError`，遇到歧义值时抛出 `DuplicateValueException`；`tryResolve()` 返回 `null`。`fromValues()` 会聚合普通非法值后一次性报告，歧义值则立即抛出 `DuplicateValueException`。
+`resolve()` 无效输入抛 `\ValueError`，歧义值抛 `DuplicateValueException`；`tryResolve()` 返回 `null`。
 
 ## 导出
 
 ```php
-UserType::toArray();
+UserType::toArray($descriptions);
 /*
 [
     ['name' => 'ADMINISTRATOR', 'value' => 0, 'description' => '管理员'],
@@ -160,7 +220,7 @@ UserType::toArray();
 ]
 */
 
-UserType::options();
+UserType::options($descriptions);
 /*
 [
     ['label' => '管理员', 'value' => 0],
@@ -168,69 +228,48 @@ UserType::options();
 ]
 */
 
-UserType::toSelectArray();
+UserType::toSelectArray($descriptions);
 /*
 [0 => '管理员', 1 => '主持人', 2 => '订阅用户']
 */
 ```
 
-`options()` 保留字符串值的原始类型，适合直接传给前端组件；`toSelectArray()` 返回键值映射，但 PHP 会把纯数字字符串键转换成整数，例如 `'1'` 会变成 `1`。
+`options()` 保留字符串值的原始类型；`toSelectArray()` 的纯数字字符串键会被 PHP 转成整数。
 
 ## 重复值与自检
 
-PHP 允许枚举存在重复 backing value，但这会让按值查找产生歧义。需要注意：PHP 8.4 在通过 `E::CASE` 常量或 `E::from()` 访问这些 case 时会直接抛出 `Duplicate value in enum` 错误；本包的能力仅能保证通过 `cases()`、`fromName()` / `tryFromName()` 等入口正常使用。本包统一处理如下：
-
-- `fromValue()` / `guess()` 遇到歧义值抛出 `DuplicateValueException`
-- `tryFromValue()` / `tryGuess()` 返回 `null`
-- `hasValue()` 返回 `false`，`hasAmbiguousValue()` 返回 `true`
-- `toSelectArray()` 抛出 `DuplicateValueException`
-- `assertUniqueValues()` 可用于测试或启动自检
-
 ```php
-use Initearth\ThinkEnum\Support\Exception\DuplicateValueException;
-
 UserType::assertUniqueValues(); // 有重复值时抛出 DuplicateValueException
 ```
 
-## 描述缓存
-
-描述按「枚举类 + 翻译键 + 翻译来源的 cacheKey」缓存，批量导出时不会重复查询语言包；歧义枚举的翻译键会追加 case 名称以区分同值 case。语言切换后 `ThinkLangProvider::cacheKey()` 随语言集变化，缓存自动隔离；自定义来源需自行保证 `cacheKey()` 正确。
-
-需要主动失效或调整容量时：
-
-```php
-use Initearth\ThinkEnum\Support\I18n\TranslationProviderRegistry;
-use Initearth\ThinkEnum\Support\Internal\DescriptionCache;
-
-UserType::clearDescriptionCache();                 // 清空单个枚举类
-TranslationProviderRegistry::reset();             // 清空全部缓存并恢复默认 provider
-DescriptionCache::configure(512);                 // 默认容量 256，缩小容量会立即淘汰最旧条目
-```
-
-`TranslationProviderRegistry::withProvider($provider, $callback)` 可在作用域内临时替换 provider，结束时自动恢复，适合长驻进程与多租户隔离。
-
-## 内置枚举
-
-```php
-use Initearth\ThinkEnum\Support\Enums\HttpStatusCode;
-
-HttpStatusCode::HTTP_OK;        // value 200
-HttpStatusCode::HTTP_NOT_FOUND; // value 404
-```
+重复 backing value 时：`fromValue()`/`guess()` 抛异常，`tryFromValue()`/`tryGuess()` 返回 `null`，`hasValue()` 返回 `false`，`hasAmbiguousValue()` 返回 `true`，`toSelectArray()` 抛异常。
 
 ## ThinkPHP 集成
 
-ThinkORM 原生支持 `BackedEnum` 类型转换。本包提供 `EnumModelCast`：读取字段时仅把 `EnhancedEnum` 字段转换为描述，原生 `BackedEnum` 字段保持枚举实例，不会因混用而报错：
+### 模型字段
+
+模型必须实现 `enumDescriptionResolver()`，由构造器注入解析器：
 
 ```php
 use Initearth\ThinkEnum\Support\Integration\EnumModelCast;
-use Initearth\ThinkEnum\Support\Integration\EnumValidation;
+use Initearth\ThinkEnum\Support\I18n\EnumDescriptionResolver;
 use think\Model;
-use think\Validate;
 
 class User extends Model
 {
     use EnumModelCast;
+
+    public function __construct(
+        private readonly EnumDescriptionResolver $descriptions,
+        array|object $data = [],
+    ) {
+        parent::__construct($data);
+    }
+
+    protected function enumDescriptionResolver(): EnumDescriptionResolver
+    {
+        return $this->descriptions;
+    }
 
     protected function getOptions(): array
     {
@@ -239,54 +278,55 @@ class User extends Model
             'type'   => ['status' => UserType::class],
         ];
     }
-
-    protected function initialize(): void
-    {
-        $this->initializeEnumCast();
-    }
 }
+```
+
+`initializeEnumCast()` 已标记 `#[\Deprecated]`，无需再调用。
+
+### 验证规则
+
+```php
+use Initearth\ThinkEnum\Support\Integration\EnumValidation;
+use think\Validate;
 
 $validate = new Validate();
-EnumValidation::register($validate);
+(new EnumValidation())->register($validate);
 // 规则：'status' => 'require|enhanced_enum:' . UserType::class
 ```
 
-`enhanced_enum` 规则使用本包的严格类型匹配（`'1'` 不会匹配整数枚举）。若语言包未由应用自动加载，可显式加载单个文件或发现指定目录下的 `enums.php`：
+### 语言包加载
+
+`EnumLangLoader` 同样通过构造器注入 `Lang` 与解析器：
 
 ```php
 use Initearth\ThinkEnum\Support\Integration\EnumLangLoader;
 
-EnumLangLoader::load($file);              // 单个语言包文件
-EnumLangLoader::discover([$langPath]);    // 扫描目录下的 enums.php，不会默认自动发现
+$loader = new EnumLangLoader($lang, $descriptions);
+$loader->load($file);
+$loader->discover([$langPath]);
 ```
 
-两种加载方式都会在成功后清空描述缓存；仍需在 ThinkPHP 中开启 `allow_group`。
+加载成功后清理注入解析器的缓存；仍需在 ThinkPHP 中开启 `allow_group`。
 
-## 设计决策
+## PHP 8.4 设计要点
 
-- **严格类型**：`1` 与 `'1'` 互不匹配，避免隐式转换带来的错配。
-- **`i:` / `s:` 键前缀**：语言包键必须能区分类型不同的 backing value，同时保留大小写。
-- **name 优先**：`guess()` 在字符串值撞上其他 case 名称时优先按 name 解析，规则单一可预测。
-- **统一异常**：包括 `resolve()` 在内的重复值相关错误统一使用 `DuplicateValueException`，非法 name/value 使用 `\ValueError`。
-- **公共键**：翻译键由 `EnumTranslationKey` 统一构造，可供依赖包复用，避免多处拼接。
-- **分层**：`EnhancedEnum` 只做能力组合，trait 负责枚举语义，翻译来源、索引缓存分别由 `TranslationProvider` 与 `EnumIndex` 承担。
-- **命名空间**：统一使用 `Initearth\ThinkEnum\`，v3 起不再保留旧命名空间别名。
+- `DescriptionCache::$maxEntries` 使用属性钩子做写入校验，配合 `public private(set)` 防止外部改写。
+- `EnumDescriptionResolver::$namespace` 是派生属性钩子，替代 `getNamespace()` 样板代码。
+- `EnumIndex` 以不对称可见性暴露只读元数据属性，替代一组 getter。
+- `describe()`/`cacheKey()` 参数是 `BackedEnum&DescribableEnum` 交集类型。
+- `ResolveMode` 与 `match` 统一解析策略；`#[\Deprecated]` 标记遗留空方法。
+- 源码不使用 `config()`、`app()`、`cache()`、`request()`、`Facade` 或 `Container::getInstance()`。
 
 ## 开发
 
 ```shell
 composer install
 composer validate --strict
-composer test
-composer phpstan          # 含 PHPStan strict rules
-composer cs-check         # PSR-12 代码风格
-composer cs-fix
-composer coverage-check   # 覆盖率低于 80% 时失败
-composer infection        # 变异测试，需要 pcov/xdebug
+composer test          # Pest 3 / PHPUnit 11
+composer phpstan       # PHPStan Level 9 + strict rules
+composer cs-check
 ```
 
-CI 在 PHP 8.4 / 8.5 与最高 / 最低依赖版本组合下运行测试、严格静态分析与代码风格检查。变更记录见 `CHANGELOG.md`。
+CI 配置位于 `.github/workflows/ci.yml`，在 PHP 8.4 环境执行 Composer 校验、PHPStan Level 9 与 Pest 测试。
 
-## License
-
-MIT
+License: MIT

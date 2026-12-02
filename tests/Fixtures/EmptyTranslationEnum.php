@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Initearth\ThinkEnum\Tests\Fixtures;
 
 use Initearth\ThinkEnum\Support\Contracts\EnhancedEnum;
-use Initearth\ThinkEnum\Support\Contracts\TranslationProvider;
 use Initearth\ThinkEnum\Support\Traits\EnumEnhance;
 
 enum EmptyTranslationEnum: string implements EnhancedEnum
@@ -13,9 +12,4 @@ enum EmptyTranslationEnum: string implements EnhancedEnum
     use EnumEnhance;
 
     case ACTIVE = 'active';
-
-    protected function translationProvider(): TranslationProvider
-    {
-        return new CallbackTranslationProvider(static fn (string $key): ?string => str_contains($key, '.') ? '' : null);
-    }
 }

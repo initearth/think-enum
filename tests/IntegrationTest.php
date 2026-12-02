@@ -4,14 +4,21 @@ declare(strict_types=1);
 
 namespace Initearth\ThinkEnum\Tests;
 
+use Initearth\ThinkEnum\Facade\EnumDescription;
+use Initearth\ThinkEnum\Service\EnumService;
+use Initearth\ThinkEnum\Support\Contracts\TranslationProvider;
+use Initearth\ThinkEnum\Support\I18n\DescriptionCache;
+use Initearth\ThinkEnum\Support\I18n\EnumDescriptionResolver;
 use Initearth\ThinkEnum\Support\I18n\ThinkLangProvider;
 use Initearth\ThinkEnum\Support\Integration\EnumLangLoader;
 use Initearth\ThinkEnum\Support\Integration\EnumModelCast;
 use Initearth\ThinkEnum\Support\Integration\EnumValidation;
+use Initearth\ThinkEnum\Tests\Fixtures\CallbackTranslationProvider;
 use Initearth\ThinkEnum\Tests\Fixtures\PlainStatus;
 use Initearth\ThinkEnum\Tests\Fixtures\TestIntEnum;
 use Initearth\ThinkEnum\Tests\Fixtures\TestStringEnum;
 use PHPUnit\Framework\TestCase;
+use think\App;
 use think\Container;
 use think\Lang;
 use think\Model;
@@ -19,13 +26,44 @@ use think\Validate;
 
 final class IntegrationTest extends TestCase
 {
+    private function resolver(Lang $lang): EnumDescriptionResolver
+    {
+        return new EnumDescriptionResolver(new ThinkLangProvider($lang), new DescriptionCache());
+    }
+
+    private function intResolver(): EnumDescriptionResolver
+    {
+        return new EnumDescriptionResolver(
+            new CallbackTranslationProvider(static fn (string $key): ?string => match ($key) {
+                'enums.' . TestIntEnum::class . '.i:0' => '管理员',
+                'enums.' . TestIntEnum::class . '.i:1' => '主持人',
+                'enums.' . TestIntEnum::class . '.i:2' => '订阅用户',
+                default                                => null,
+            }),
+            new DescriptionCache()
+        );
+    }
+
     private function newModel(): Model
     {
-        $model = new class () extends Model {
+        $descriptions = $this->intResolver();
+
+        return new class ($descriptions) extends Model {
             use EnumModelCast;
 
+            public function __construct(
+                private readonly EnumDescriptionResolver $descriptionResolver,
+            ) {
+                parent::__construct();
+            }
+
+            protected function enumDescriptionResolver(): EnumDescriptionResolver
+            {
+                return $this->descriptionResolver;
+            }
+
             /**
-             * @return array<string, mixed>
+             * @return array{schema: array<string, class-string>, type: array<string, class-string>}
              */
             protected function getOptions(): array
             {
@@ -41,9 +79,6 @@ final class IntegrationTest extends TestCase
                 ];
             }
         };
-        $model->initializeEnumCast();
-
-        return $model;
     }
 
     public function testEnumModelCastReadsDescription(): void
@@ -83,7 +118,7 @@ final class IntegrationTest extends TestCase
     public function testStrictEnumValidationRule(): void
     {
         $validate = new Validate();
-        EnumValidation::register($validate);
+        (new EnumValidation())->register($validate);
         $rules = ['status' => 'require|' . EnumValidation::RULE . ':' . TestIntEnum::class];
 
         self::assertTrue($validate->check(['status' => 1], $rules));
@@ -96,50 +131,67 @@ final class IntegrationTest extends TestCase
 
     public function testEnumLangLoader(): void
     {
-        $container = Container::getInstance();
-        /** @var Lang $original */
-        $original = $container->make('lang');
-        /** @var \think\App $app */
-        $app = $container->make('app');
+        /** @var App $app */
+        $app = Container::getInstance()->make('app');
         $lang = new Lang($app, ['allow_group' => true]);
+        $descriptions = $this->resolver($lang);
+        $loader = new EnumLangLoader($lang, $descriptions);
 
-        try {
-            $container->instance('lang', $lang);
-            TestStringEnum::clearDescriptionCache();
-            self::assertSame('Active', TestStringEnum::from('active')->description());
+        self::assertSame('Active', TestStringEnum::from('active')->describe($descriptions));
 
-            EnumLangLoader::load(__DIR__ . '/lang/zh-cn/enums.php');
+        $loader->load(__DIR__ . '/lang/zh-cn/enums.php');
 
-            self::assertSame(
-                '激活',
-                (new ThinkLangProvider())->translate('enums.' . TestStringEnum::class . '.s:active')
-            );
-            self::assertSame('激活', TestStringEnum::from('active')->description());
-        } finally {
-            $container->instance('lang', $original);
-            TestStringEnum::clearDescriptionCache();
-        }
+        self::assertSame(
+            '激活',
+            (new ThinkLangProvider($lang))->translate('enums.' . TestStringEnum::class . '.s:active')
+        );
+        self::assertSame('激活', TestStringEnum::from('active')->describe($descriptions));
     }
 
     public function testEnumLangLoaderDiscover(): void
     {
-        $container = Container::getInstance();
-        /** @var Lang $original */
-        $original = $container->make('lang');
-        /** @var \think\App $app */
-        $app = $container->make('app');
+        /** @var App $app */
+        $app = Container::getInstance()->make('app');
         $lang = new Lang($app, ['allow_group' => true]);
+        $descriptions = $this->resolver($lang);
+
+        (new EnumLangLoader($lang, $descriptions))->discover(__DIR__ . '/lang/zh-cn');
+
+        self::assertSame(
+            '激活',
+            (new ThinkLangProvider($lang))->translate('enums.' . TestStringEnum::class . '.s:active')
+        );
+    }
+
+    public function testServiceRegistersBindingsAndFacade(): void
+    {
+        $previous = Container::getInstance();
+        $app = new App(dirname(__DIR__));
 
         try {
-            $container->instance('lang', $lang);
-            EnumLangLoader::discover(__DIR__ . '/lang/zh-cn');
+            (new EnumService($app))->register();
 
-            self::assertSame(
-                '激活',
-                (new ThinkLangProvider())->translate('enums.' . TestStringEnum::class . '.s:active')
-            );
+            self::assertInstanceOf(ThinkLangProvider::class, $app->make(TranslationProvider::class));
+            self::assertInstanceOf(DescriptionCache::class, $app->make(DescriptionCache::class));
+            self::assertInstanceOf(EnumDescriptionResolver::class, $app->make(EnumService::ACCESSOR));
+            self::assertSame($app->make(EnumService::ACCESSOR), EnumDescription::instance());
+            self::assertSame(256, $app->make(DescriptionCache::class)->maxEntries);
         } finally {
-            $container->instance('lang', $original);
+            Container::setInstance($previous);
         }
+    }
+
+    public function testComposerDeclaresThinkServiceAndPublishableConfig(): void
+    {
+        $root = dirname(__DIR__);
+        $content = file_get_contents($root . '/composer.json');
+        self::assertIsString($content);
+
+        /** @var array{extra?: array{think?: array{services?: list<string>, config?: array<string, string>}}} $composer */
+        $composer = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+
+        self::assertSame([EnumService::class], $composer['extra']['think']['services'] ?? null);
+        self::assertSame('config/think_enum.php', $composer['extra']['think']['config']['think_enum'] ?? null);
+        self::assertFileExists($root . '/config/think_enum.php');
     }
 }

@@ -5,16 +5,13 @@ declare(strict_types=1);
 namespace Initearth\ThinkEnum\Support\Traits;
 
 use Initearth\ThinkEnum\Support\Contracts\EnhancedEnum;
-use Initearth\ThinkEnum\Support\Contracts\TranslationProvider;
 use Initearth\ThinkEnum\Support\Enums\ResolveMode;
 use Initearth\ThinkEnum\Support\Exception\DuplicateValueException;
 use Initearth\ThinkEnum\Support\I18n\EnumDescriptionResolver;
-use Initearth\ThinkEnum\Support\I18n\TranslationProviderRegistry;
-use Initearth\ThinkEnum\Support\Internal\DescriptionCache;
 use Initearth\ThinkEnum\Support\Internal\EnumIndex;
 
 /**
- * 枚举增强 trait：枚举语义由本 trait 提供，翻译来源由 TranslationProvider 提供。
+ * 枚举语义 trait。描述能力需要显式注入 EnumDescriptionResolver。
  *
  * @phpstan-require-implements EnhancedEnum
  *
@@ -25,16 +22,6 @@ use Initearth\ThinkEnum\Support\Internal\EnumIndex;
  */
 trait EnumEnhance
 {
-    public const string DEFAULT_LOCALIZATION_GROUP = 'enums';
-
-    /**
-     * 可覆写此方法为单个枚举指定独立的翻译来源。
-     */
-    protected function translationProvider(): TranslationProvider
-    {
-        return TranslationProviderRegistry::get();
-    }
-
     /**
      * 枚举内置文案，优先级低于外部翻译，高于 name 回退。
      *
@@ -47,39 +34,18 @@ trait EnumEnhance
 
     /**
      * 返回当前 case 的描述文案，未配置翻译时回退为内置文案或根据 name 生成的文案。
-     *
-     * @param string $localizationGroup 语言包分组名
      */
-    public function description(string $localizationGroup = self::DEFAULT_LOCALIZATION_GROUP): string
-    {
+    public function describe(
+        EnumDescriptionResolver $descriptions,
+        string $localizationGroup = \Initearth\ThinkEnum\Support\Contracts\DescribableEnum::DEFAULT_LOCALIZATION_GROUP,
+    ): string {
         self::assertSupported();
 
-        $provider = $this->translationProvider();
-        $cacheKey = EnumDescriptionResolver::cacheKey($this, $localizationGroup, $provider);
-
-        $cached = DescriptionCache::get(static::class, $cacheKey);
-        if ($cached !== null) {
-            return $cached;
-        }
-
-        $description = EnumDescriptionResolver::resolve(
+        return $descriptions->describe(
             $this,
             $localizationGroup,
-            $provider,
-            static::defaultMessages($localizationGroup),
+            static::defaultMessages($localizationGroup)
         );
-
-        DescriptionCache::set(static::class, $cacheKey, $description);
-
-        return $description;
-    }
-
-    /**
-     * 清空当前枚举类的描述缓存。
-     */
-    public static function clearDescriptionCache(): void
-    {
-        DescriptionCache::clear(static::class);
     }
 
     /**
@@ -115,7 +81,7 @@ trait EnumEnhance
      */
     public static function names(): array
     {
-        return EnumIndex::forClass(static::class)->names();
+        return EnumIndex::forClass(static::class)->names;
     }
 
     /**
@@ -123,7 +89,7 @@ trait EnumEnhance
      */
     public static function values(): array
     {
-        return EnumIndex::forClass(static::class)->values();
+        return EnumIndex::forClass(static::class)->values;
     }
 
     /**
@@ -156,8 +122,8 @@ trait EnumEnhance
     public static function assertUniqueValues(): void
     {
         $index = EnumIndex::forClass(static::class);
-        if ($index->duplicateValues() !== []) {
-            throw DuplicateValueException::forEnum(static::class, $index->duplicateValues());
+        if ($index->hasDuplicates) {
+            throw DuplicateValueException::forEnum(static::class, $index->duplicateValues);
         }
     }
 
@@ -280,7 +246,7 @@ trait EnumEnhance
     /**
      * 批量按 backing value 实例化；普通非法值聚合报告，歧义值立即中断。
      *
-     * @param list<int|string> $values 待实例化的值列表
+     * @param list<bool|float|int|object|string|null> $values 待实例化的值列表
      *
      * @return list<static>
      *
@@ -333,7 +299,7 @@ trait EnumEnhance
         $result = [];
 
         /** @var list<static> $cases */
-        $cases = $index->cases();
+        $cases = $index->cases;
         foreach ($cases as $case) {
             if (!$index->hasDuplicateValue($case->value)) {
                 $result[$case->value] = $case;
@@ -348,14 +314,16 @@ trait EnumEnhance
      *
      * @return array<string, string>
      */
-    public static function labels(string $localizationGroup = self::DEFAULT_LOCALIZATION_GROUP): array
-    {
+    public static function labels(
+        EnumDescriptionResolver $descriptions,
+        string $localizationGroup = \Initearth\ThinkEnum\Support\Contracts\DescribableEnum::DEFAULT_LOCALIZATION_GROUP,
+    ): array {
         /** @var list<static> $cases */
-        $cases = EnumIndex::forClass(static::class)->cases();
+        $cases = EnumIndex::forClass(static::class)->cases;
         $result = [];
 
         foreach ($cases as $case) {
-            $result[$case->name] = $case->description($localizationGroup);
+            $result[$case->name] = $case->describe($descriptions, $localizationGroup);
         }
 
         return $result;
@@ -366,19 +334,23 @@ trait EnumEnhance
      *
      * @return list<array{name: string, value: int|string, description: string}>
      */
-    public static function toArray(string $localizationGroup = self::DEFAULT_LOCALIZATION_GROUP): array
-    {
+    public static function toArray(
+        EnumDescriptionResolver $descriptions,
+        string $localizationGroup = \Initearth\ThinkEnum\Support\Contracts\DescribableEnum::DEFAULT_LOCALIZATION_GROUP,
+    ): array {
         /** @var list<static> $cases */
-        $cases = EnumIndex::forClass(static::class)->cases();
+        $cases = EnumIndex::forClass(static::class)->cases;
+        $result = [];
 
-        return array_map(
-            static fn (self $item): array => [
-                'name'        => $item->name,
-                'value'       => $item->value,
-                'description' => $item->description($localizationGroup),
-            ],
-            $cases
-        );
+        foreach ($cases as $case) {
+            $result[] = [
+                'name'        => $case->name,
+                'value'       => $case->value,
+                'description' => $case->describe($descriptions, $localizationGroup),
+            ];
+        }
+
+        return $result;
     }
 
     /**
@@ -386,18 +358,22 @@ trait EnumEnhance
      *
      * @return list<array{label: string, value: int|string}>
      */
-    public static function options(string $localizationGroup = self::DEFAULT_LOCALIZATION_GROUP): array
-    {
+    public static function options(
+        EnumDescriptionResolver $descriptions,
+        string $localizationGroup = \Initearth\ThinkEnum\Support\Contracts\DescribableEnum::DEFAULT_LOCALIZATION_GROUP,
+    ): array {
         /** @var list<static> $cases */
-        $cases = EnumIndex::forClass(static::class)->cases();
+        $cases = EnumIndex::forClass(static::class)->cases;
+        $result = [];
 
-        return array_map(
-            static fn (self $item): array => [
-                'label' => $item->description($localizationGroup),
-                'value' => $item->value,
-            ],
-            $cases
-        );
+        foreach ($cases as $case) {
+            $result[] = [
+                'label' => $case->describe($descriptions, $localizationGroup),
+                'value' => $case->value,
+            ];
+        }
+
+        return $result;
     }
 
     /**
@@ -407,15 +383,21 @@ trait EnumEnhance
      *
      * @throws DuplicateValueException 存在重复值时抛出
      */
-    public static function toSelectArray(string $localizationGroup = self::DEFAULT_LOCALIZATION_GROUP): array
-    {
+    public static function toSelectArray(
+        EnumDescriptionResolver $descriptions,
+        string $localizationGroup = \Initearth\ThinkEnum\Support\Contracts\DescribableEnum::DEFAULT_LOCALIZATION_GROUP,
+    ): array {
         self::assertUniqueValues();
 
-        return array_reduce(self::toArray($localizationGroup), static function (array $carry, array $item): array {
-            $carry[$item['value']] = $item['description'];
+        return array_reduce(
+            self::toArray($descriptions, $localizationGroup),
+            static function (array $carry, array $item): array {
+                $carry[$item['value']] = $item['description'];
 
-            return $carry;
-        }, []);
+                return $carry;
+            },
+            []
+        );
     }
 
     private static function assertSupported(): void

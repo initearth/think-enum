@@ -55,7 +55,7 @@ interface ResolvableEnum
     public static function resolve(int|string $key, ResolveMode $mode = ResolveMode::AUTO): static;
 
     /**
-     * @param list<int|string> $values
+     * @param list<bool|float|int|object|string|null> $values
      *
      * @return list<static>
      *

@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Initearth\ThinkEnum\Support\Integration;
 
-use Initearth\ThinkEnum\Support\Internal\DescriptionCache;
-use think\Container;
+use Initearth\ThinkEnum\Support\I18n\EnumDescriptionResolver;
 use think\Lang;
 
 /**
@@ -13,40 +12,31 @@ use think\Lang;
  */
 final class EnumLangLoader
 {
-    /**
-     * 加载枚举语言包文件；容器不可用时静默跳过。
-     *
-     * @param string      $file    语言包文件路径
-     * @param string|null $langset 语言集，默认使用当前语言集
-     */
-    public static function load(string $file, ?string $langset = null): void
-    {
-        if (!class_exists(Container::class) || !class_exists(Lang::class)) {
-            return;
-        }
-
-        $container = Container::getInstance();
-        if (!$container->has('lang')) {
-            return;
-        }
-
-        $lang = $container->make('lang');
-        if ($lang instanceof Lang) {
-            $lang->load($file, $langset ?? '');
-            DescriptionCache::clearAll();
-        }
+    public function __construct(
+        private readonly Lang $lang,
+        private readonly EnumDescriptionResolver $descriptions,
+    ) {
     }
 
     /**
-     * 显式发现并加载目录下的 enums.php 语言包；不做默认自动扫描。
+     * 加载枚举语言包文件，并清理对应解析器缓存。
+     */
+    public function load(string $file, ?string $langset = null): void
+    {
+        $this->lang->load($file, $langset ?? '');
+        $this->descriptions->clear();
+    }
+
+    /**
+     * 显式发现并加载目录下的 enums.php；不做默认自动扫描。
      *
      * @param list<string>|string $paths 目录或语言包文件路径
      */
-    public static function discover(string|array $paths, ?string $langset = null): void
+    public function discover(string|array $paths, ?string $langset = null): void
     {
         foreach ((array) $paths as $path) {
             if (is_file($path)) {
-                self::load($path, $langset);
+                $this->load($path, $langset);
                 continue;
             }
 
@@ -58,8 +48,12 @@ final class EnumLangLoader
                 new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS)
             );
             foreach ($iterator as $file) {
+                if (!$file instanceof \SplFileInfo) {
+                    continue;
+                }
+
                 if ($file->isFile() && $file->getFilename() === 'enums.php') {
-                    self::load($file->getPathname(), $langset);
+                    $this->load($file->getPathname(), $langset);
                 }
             }
         }

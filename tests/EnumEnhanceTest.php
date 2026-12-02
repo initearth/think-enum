@@ -7,8 +7,9 @@ namespace Initearth\ThinkEnum\Tests;
 use Initearth\ThinkEnum\Support\Contracts\TranslationProvider;
 use Initearth\ThinkEnum\Support\Enums\HttpStatusCode;
 use Initearth\ThinkEnum\Support\Exception\DuplicateValueException;
+use Initearth\ThinkEnum\Support\I18n\DescriptionCache;
+use Initearth\ThinkEnum\Support\I18n\EnumDescriptionResolver;
 use Initearth\ThinkEnum\Support\I18n\ThinkLangProvider;
-use Initearth\ThinkEnum\Support\I18n\TranslationProviderRegistry;
 use Initearth\ThinkEnum\Tests\Fixtures\AmbiguousGuessEnum;
 use Initearth\ThinkEnum\Tests\Fixtures\ArrayTranslationEnum;
 use Initearth\ThinkEnum\Tests\Fixtures\CallbackTranslationProvider;
@@ -28,9 +29,44 @@ use Initearth\ThinkEnum\Tests\Fixtures\TestStringEnum;
 use Initearth\ThinkEnum\Tests\Fixtures\UnitEnumFixture;
 use PHPUnit\Framework\TestCase;
 use think\Container;
+use think\Lang;
 
 final class EnumEnhanceTest extends TestCase
 {
+    private function lang(): Lang
+    {
+        /** @var Lang $lang */
+        $lang = Container::getInstance()->make('lang');
+
+        return $lang;
+    }
+
+    private function resolver(?TranslationProvider $provider = null): EnumDescriptionResolver
+    {
+        return new EnumDescriptionResolver(
+            $provider ?? new ThinkLangProvider($this->lang()),
+            new DescriptionCache()
+        );
+    }
+
+    /**
+     * @param \Closure(string): ?string $callback
+     */
+    private function callbackResolver(\Closure $callback): EnumDescriptionResolver
+    {
+        return $this->resolver(new CallbackTranslationProvider($callback));
+    }
+
+    private function intResolver(): EnumDescriptionResolver
+    {
+        return $this->callbackResolver(static fn (string $key): ?string => match ($key) {
+            'enums.' . TestIntEnum::class . '.i:0' => '管理员',
+            'enums.' . TestIntEnum::class . '.i:1' => '主持人',
+            'enums.' . TestIntEnum::class . '.i:2' => '订阅用户',
+            default                                => null,
+        });
+    }
+
     private function assertUnitEnumRejected(callable $callback): void
     {
         try {
@@ -126,37 +162,39 @@ final class EnumEnhanceTest extends TestCase
 
     public function testDescription(): void
     {
-        self::assertSame('主持人', TestIntEnum::MODERATOR->description());
+        self::assertSame('主持人', TestIntEnum::MODERATOR->describe($this->intResolver()));
     }
 
     public function testDescriptionFallback(): void
     {
-        self::assertSame('Http Ok', HttpStatusCode::HTTP_OK->description());
+        self::assertSame('Http Ok', HttpStatusCode::HTTP_OK->describe($this->resolver()));
     }
 
-    public function testDescriptionWithRealLangFacade(): void
+    public function testDescriptionWithInjectedThinkLang(): void
     {
-        self::assertSame('激活', TestStringEnum::ACTIVE->description());
-        self::assertSame('已启用', TestStringEnum::ACTIVE->description('custom'));
+        self::assertSame('激活', TestStringEnum::ACTIVE->describe($this->resolver()));
+        self::assertSame('已启用', TestStringEnum::ACTIVE->describe($this->resolver(), 'custom'));
     }
 
-    public function testIntegerKeyWithRealLangFacade(): void
+    public function testIntegerKeyWithInjectedThinkLang(): void
     {
-        self::assertSame('启用', RealLangIntEnum::ENABLED->description());
-        self::assertSame('自定义启用', RealLangIntEnum::ENABLED->description('custom'));
+        self::assertSame('启用', RealLangIntEnum::ENABLED->describe($this->resolver()));
+        self::assertSame('自定义启用', RealLangIntEnum::ENABLED->describe($this->resolver(), 'custom'));
     }
 
-    public function testToArrayWithRealLangFacade(): void
+    public function testToArrayWithInjectedThinkLang(): void
     {
+        $descriptions = $this->resolver();
+
         self::assertSame([
             ['name' => 'ACTIVE', 'value' => 'active', 'description' => '激活'],
             ['name' => 'INACTIVE', 'value' => 'inactive', 'description' => '停用'],
-        ], TestStringEnum::toArray());
+        ], TestStringEnum::toArray($descriptions));
 
         self::assertSame([
             'active'   => '已启用',
             'inactive' => 'Inactive',
-        ], TestStringEnum::toSelectArray('custom'));
+        ], TestStringEnum::toSelectArray($descriptions, 'custom'));
     }
 
     public function testToArray(): void
@@ -165,7 +203,7 @@ final class EnumEnhanceTest extends TestCase
             ['name' => 'ADMIN', 'value' => 0, 'description' => '管理员'],
             ['name' => 'MODERATOR', 'value' => 1, 'description' => '主持人'],
             ['name' => 'SUBSCRIBER', 'value' => 2, 'description' => '订阅用户'],
-        ], TestIntEnum::toArray());
+        ], TestIntEnum::toArray($this->intResolver()));
     }
 
     public function testToSelectArray(): void
@@ -174,12 +212,12 @@ final class EnumEnhanceTest extends TestCase
             0 => '管理员',
             1 => '主持人',
             2 => '订阅用户',
-        ], TestIntEnum::toSelectArray());
+        ], TestIntEnum::toSelectArray($this->intResolver()));
     }
 
     public function testToSelectArrayCastsNumericStringKeys(): void
     {
-        self::assertSame([1 => 'One', '01' => 'Lead'], NumericStringEnum::toSelectArray());
+        self::assertSame([1 => 'One', '01' => 'Lead'], NumericStringEnum::toSelectArray($this->resolver()));
     }
 
     public function testNumericStringValuesRemainAddressable(): void
@@ -197,13 +235,21 @@ final class EnumEnhanceTest extends TestCase
 
     public function testDescriptionKeepsValueCase(): void
     {
-        self::assertSame('草稿', CaseSensitiveValueEnum::DRAFT->description());
-        self::assertSame('已发布', CaseSensitiveValueEnum::PUBLISHED->description());
+        $descriptions = $this->callbackResolver(static fn (string $key): ?string => match (true) {
+            str_ends_with($key, ':Draft') => '草稿',
+            str_ends_with($key, ':draft') => '已发布',
+            default                       => null,
+        });
+
+        self::assertSame('草稿', CaseSensitiveValueEnum::DRAFT->describe($descriptions));
+        self::assertSame('已发布', CaseSensitiveValueEnum::PUBLISHED->describe($descriptions));
     }
 
     public function testEmptyTranslationFallsBackToName(): void
     {
-        self::assertSame('Active', EmptyTranslationEnum::ACTIVE->description());
+        $descriptions = $this->callbackResolver(static fn (string $key): string => '');
+
+        self::assertSame('Active', EmptyTranslationEnum::ACTIVE->describe($descriptions));
     }
 
     public function testDuplicateValueCannotBeResolved(): void
@@ -232,7 +278,7 @@ final class EnumEnhanceTest extends TestCase
         $this->expectException(DuplicateValueException::class);
         $this->expectExceptionMessage('duplicate backing values');
 
-        DuplicateValueEnum::toSelectArray();
+        DuplicateValueEnum::toSelectArray($this->resolver());
     }
 
     public function testAssertUniqueValues(): void
@@ -254,33 +300,27 @@ final class EnumEnhanceTest extends TestCase
 
     public function testTraitFallsBackToNameWithoutTranslation(): void
     {
-        self::assertSame('Active', NoTranslationEnum::ACTIVE->description());
+        self::assertSame('Active', NoTranslationEnum::ACTIVE->describe($this->resolver()));
         self::assertSame(['ACTIVE'], NoTranslationEnum::names());
     }
 
-    public function testAdapterDegradesWhenLangContainerIsMissing(): void
+    public function testAdapterUsesInjectedLangInsteadOfContainer(): void
     {
-        self::assertSame('容器内翻译', NoContainerEnum::ACTIVE->description());
+        /** @var \think\App $app */
+        $app = Container::getInstance()->make('app');
+        $lang = new Lang($app, ['allow_group' => true]);
+        $lang->load([__DIR__ . '/lang/zh-cn/enums.php']);
 
-        $container = Container::getInstance();
-        $lang = $container->make('lang');
-
-        try {
-            $container->delete('lang');
-            NoContainerEnum::clearDescriptionCache();
-            self::assertSame('Active', NoContainerEnum::ACTIVE->description());
-        } finally {
-            $container->instance('lang', $lang);
-            NoContainerEnum::clearDescriptionCache();
-        }
-
-        self::assertSame('容器内翻译', NoContainerEnum::ACTIVE->description());
+        self::assertSame(
+            '容器内翻译',
+            NoContainerEnum::ACTIVE->describe($this->resolver(new ThinkLangProvider($lang)))
+        );
     }
 
     public function testUnitEnumIsRejectedByAllEntryPoints(): void
     {
         $this->assertUnitEnumRejected(static fn () => UnitEnumFixture::tryFromName('X'));
-        $this->assertUnitEnumRejected(static fn () => UnitEnumFixture::X->description());
+        $this->assertUnitEnumRejected(fn () => UnitEnumFixture::X->describe($this->resolver()));
         $this->assertUnitEnumRejected(static fn () => UnitEnumFixture::names());
     }
 
@@ -301,7 +341,11 @@ final class EnumEnhanceTest extends TestCase
 
     public function testCustomTranslateKeyExample(): void
     {
-        self::assertSame('启用', CustomKeyEnum::ACTIVE->description());
+        $descriptions = $this->callbackResolver(
+            static fn (string $key): ?string => str_ends_with($key, ':active') ? '启用' : null
+        );
+
+        self::assertSame('启用', CustomKeyEnum::ACTIVE->describe($descriptions));
     }
 
     public function testStringDuplicateValueIsAmbiguous(): void
@@ -335,13 +379,15 @@ final class EnumEnhanceTest extends TestCase
 
     public function testNonStringLangValueFallsBackToName(): void
     {
-        self::assertSame('Active', ArrayTranslationEnum::ACTIVE->description());
+        self::assertSame('Active', ArrayTranslationEnum::ACTIVE->describe($this->resolver()));
     }
 
     public function testLocalizationGroupIsCaseInsensitive(): void
     {
-        self::assertSame('已启用', TestStringEnum::ACTIVE->description('CUSTOM'));
-        self::assertSame('已启用', TestStringEnum::toSelectArray('CUSTOM')['active']);
+        $descriptions = $this->resolver();
+
+        self::assertSame('已启用', TestStringEnum::ACTIVE->describe($descriptions, 'CUSTOM'));
+        self::assertSame('已启用', TestStringEnum::toSelectArray($descriptions, 'CUSTOM')['active']);
     }
 
     public function testTryFromNameRejectsInvalidCaseNames(): void
@@ -360,10 +406,10 @@ final class EnumEnhanceTest extends TestCase
         self::assertSame([
             ['name' => 'ACTIVE', 'value' => 'active', 'description' => '已启用'],
             ['name' => 'INACTIVE', 'value' => 'inactive', 'description' => 'Inactive'],
-        ], TestStringEnum::toArray('custom'));
+        ], TestStringEnum::toArray($this->resolver(), 'custom'));
     }
 
-    public function testRegistryProviderCanBeReplaced(): void
+    public function testInjectedProviderCanBeReplacedWithoutGlobalState(): void
     {
         $provider = new class () implements TranslationProvider {
             public function translate(string $key): ?string
@@ -382,37 +428,20 @@ final class EnumEnhanceTest extends TestCase
             }
         };
 
-        self::assertSame('激活', TestStringEnum::ACTIVE->description());
-
-        TranslationProviderRegistry::set($provider);
-        try {
-            // set() 自动清空描述缓存，无需手工失效
-            self::assertSame('全局提供器', TestStringEnum::ACTIVE->description());
-        } finally {
-            TranslationProviderRegistry::reset();
-        }
-
-        self::assertSame('激活', TestStringEnum::ACTIVE->description());
+        self::assertSame('激活', TestStringEnum::ACTIVE->describe($this->resolver()));
+        self::assertSame('全局提供器', TestStringEnum::ACTIVE->describe($this->resolver($provider)));
+        self::assertSame('激活', TestStringEnum::ACTIVE->describe($this->resolver()));
     }
 
-    public function testThinkLangProviderCacheKeyFollowsContainerLang(): void
+    public function testThinkLangProviderCacheKeyFollowsInjectedLang(): void
     {
-        $provider = new ThinkLangProvider();
-        $container = Container::getInstance();
-        /** @var \think\Lang $lang */
-        $lang = $container->make('lang');
+        $provider = new ThinkLangProvider($this->lang());
         self::assertSame('zh-cn', $provider->cacheKey());
 
-        $replacement = clone $lang;
+        $replacement = clone $this->lang();
         $replacement->setLangSet('en');
 
-        try {
-            $container->instance('lang', $replacement);
-            self::assertSame('en', $provider->cacheKey());
-        } finally {
-            $container->instance('lang', $lang);
-        }
-
+        self::assertSame('en', (new ThinkLangProvider($replacement))->cacheKey());
         self::assertSame('zh-cn', $provider->cacheKey());
     }
 
@@ -425,70 +454,51 @@ final class EnumEnhanceTest extends TestCase
 
     public function testOptions(): void
     {
+        $descriptions = $this->intResolver();
+
         self::assertSame([
             ['label' => '管理员', 'value' => 0],
             ['label' => '主持人', 'value' => 1],
             ['label' => '订阅用户', 'value' => 2],
-        ], TestIntEnum::options());
+        ], TestIntEnum::options($descriptions));
 
         self::assertSame([
             ['label' => 'One', 'value' => '1'],
             ['label' => 'Lead', 'value' => '01'],
-        ], NumericStringEnum::options());
+        ], NumericStringEnum::options($this->resolver()));
     }
 
     public function testDescriptionCacheIsCleared(): void
     {
         $state = new \stdClass();
         $state->value = '缓存值';
-        TranslationProviderRegistry::set(new CallbackTranslationProvider(static fn (string $key): string => $state->value));
-        try {
-            TestStringEnum::clearDescriptionCache();
-            $first = TestStringEnum::ACTIVE->description();
-            self::assertSame('缓存值', $first);
+        $resolver = $this->callbackResolver(static fn (string $key): string => $state->value);
 
-            $state->value = '新值';
-            self::assertSame($first, TestStringEnum::ACTIVE->description());
+        $first = TestStringEnum::ACTIVE->describe($resolver);
+        self::assertSame('缓存值', $first);
 
-            TestStringEnum::clearDescriptionCache();
-            self::assertSame('新值', TestStringEnum::ACTIVE->description());
-        } finally {
-            TranslationProviderRegistry::reset();
-            TestStringEnum::clearDescriptionCache();
-        }
+        $state->value = '新值';
+        self::assertSame($first, TestStringEnum::ACTIVE->describe($resolver));
+
+        $resolver->forgetEnum(TestStringEnum::class);
+        self::assertSame('新值', TestStringEnum::ACTIVE->describe($resolver));
     }
 
     public function testDefaultMessagesAreUsedWhenTranslationMisses(): void
     {
-        TranslationProviderRegistry::set(new CallbackTranslationProvider(static fn (string $key): ?string => null));
-        try {
-            self::assertSame('内置启用', DefaultMessageEnum::ACTIVE->description());
-            self::assertSame('内置停用', DefaultMessageEnum::INACTIVE->description());
-        } finally {
-            TranslationProviderRegistry::reset();
-            DefaultMessageEnum::clearDescriptionCache();
-        }
+        $descriptions = $this->callbackResolver(static fn (string $key): ?string => null);
+
+        self::assertSame('内置启用', DefaultMessageEnum::ACTIVE->describe($descriptions));
+        self::assertSame('内置停用', DefaultMessageEnum::INACTIVE->describe($descriptions));
     }
 
-    public function testGenerationChangesWhenProviderChanges(): void
+    public function testResolversAreIsolatedEvenWithSameNamespace(): void
     {
-        $before = TranslationProviderRegistry::generation();
+        $first = $this->callbackResolver(static fn (string $key): string => '第一');
+        $second = $this->callbackResolver(static fn (string $key): string => '第二');
 
-        TranslationProviderRegistry::set(new CallbackTranslationProvider(static fn (string $key): string => '第一'));
-        self::assertSame($before + 1, TranslationProviderRegistry::generation());
-
-        TranslationProviderRegistry::reset();
-        self::assertSame($before + 2, TranslationProviderRegistry::generation());
-    }
-
-    public function testProviderReplacementWithoutCacheKeyChangeIsInvalidated(): void
-    {
-        TranslationProviderRegistry::set(new CallbackTranslationProvider(static fn (string $key): string => '第一'));
-        self::assertSame('第一', TestStringEnum::ACTIVE->description());
-
-        TranslationProviderRegistry::set(new CallbackTranslationProvider(static fn (string $key): string => '第二'));
-        self::assertSame('第二', TestStringEnum::ACTIVE->description());
-
-        TranslationProviderRegistry::reset();
+        self::assertSame($first->namespace, $second->namespace);
+        self::assertSame('第一', TestStringEnum::ACTIVE->describe($first));
+        self::assertSame('第二', TestStringEnum::ACTIVE->describe($second));
     }
 }

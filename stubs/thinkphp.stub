@@ -1,0 +1,20 @@
+<?php
+
+namespace think;
+
+/**
+ * ThinkPHP App 已自带 @property 注解，容器服务属性可直接静态推断。
+ * 这里补充 Model 的动态属性读取签名，避免 Level 9 把父方法返回值视为 mixed。
+ */
+class Model
+{
+    /**
+     * @return array<array-key, bool|float|int|object|string|null>|bool|float|int|object|string|null
+     */
+    public function get(string $name, bool $attr = true);
+
+    /**
+     * @return array<string, array<array-key, bool|float|int|object|string|null>|bool|float|int|object|string|null>
+     */
+    public function toArray(): array;
+}

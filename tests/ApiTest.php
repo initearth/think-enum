@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Initearth\ThinkEnum\Tests;
 
+use Initearth\ThinkEnum\Support\Contracts\TranslationProvider;
 use Initearth\ThinkEnum\Support\Enums\ResolveMode;
 use Initearth\ThinkEnum\Support\Exception\DuplicateValueException;
-use Initearth\ThinkEnum\Support\I18n\TranslationProviderRegistry;
+use Initearth\ThinkEnum\Support\I18n\DescriptionCache;
+use Initearth\ThinkEnum\Support\I18n\EnumDescriptionResolver;
+use Initearth\ThinkEnum\Support\I18n\ThinkLangProvider;
 use Initearth\ThinkEnum\Support\Key\EnumTranslationKey;
 use Initearth\ThinkEnum\Tests\Fixtures\AmbiguousGuessEnum;
 use Initearth\ThinkEnum\Tests\Fixtures\AmbiguousNameCollisionEnum;
@@ -14,9 +17,21 @@ use Initearth\ThinkEnum\Tests\Fixtures\CallbackTranslationProvider;
 use Initearth\ThinkEnum\Tests\Fixtures\DuplicateValueEnum;
 use Initearth\ThinkEnum\Tests\Fixtures\TestIntEnum;
 use PHPUnit\Framework\TestCase;
+use think\Container;
 
 final class ApiTest extends TestCase
 {
+    private function resolver(?TranslationProvider $provider = null): EnumDescriptionResolver
+    {
+        if ($provider === null) {
+            /** @var \think\Lang $lang */
+            $lang = Container::getInstance()->make('lang');
+            $provider = new ThinkLangProvider($lang);
+        }
+
+        return new EnumDescriptionResolver($provider, new DescriptionCache());
+    }
+
     public function testResolveModes(): void
     {
         self::assertSame(TestIntEnum::ADMIN, TestIntEnum::resolve('ADMIN'));
@@ -60,12 +75,7 @@ final class ApiTest extends TestCase
             static fn (string $item): ?string => $item === $key ? '第一' : null
         );
 
-        TranslationProviderRegistry::set($provider);
-        try {
-            $rows = DuplicateValueEnum::toArray();
-        } finally {
-            TranslationProviderRegistry::reset();
-        }
+        $rows = DuplicateValueEnum::toArray($this->resolver($provider));
 
         self::assertSame('第一', $rows[0]['description']);
         self::assertSame('Second', $rows[1]['description']);
@@ -105,10 +115,17 @@ final class ApiTest extends TestCase
 
     public function testLabels(): void
     {
+        $provider = new CallbackTranslationProvider(static fn (string $key): ?string => match ($key) {
+            'enums.' . TestIntEnum::class . '.i:0' => '管理员',
+            'enums.' . TestIntEnum::class . '.i:1' => '主持人',
+            'enums.' . TestIntEnum::class . '.i:2' => '订阅用户',
+            default                                => null,
+        });
+
         self::assertSame([
             'ADMIN'      => '管理员',
             'MODERATOR'  => '主持人',
             'SUBSCRIBER' => '订阅用户',
-        ], TestIntEnum::labels());
+        ], TestIntEnum::labels($this->resolver($provider)));
     }
 }

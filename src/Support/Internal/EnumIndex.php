@@ -7,7 +7,7 @@ namespace Initearth\ThinkEnum\Support\Internal;
 use Initearth\ThinkEnum\Support\Key\EnumTranslationKey;
 
 /**
- * 枚举索引：按枚举类缓存 cases、name/value 映射以及重复值信息。
+ * 枚举索引：按枚举类缓存不可变元数据。缓存内容与请求上下文无关。
  *
  * @internal
  */
@@ -17,22 +17,29 @@ final class EnumIndex
     private static array $cache = [];
 
     /** @var list<\BackedEnum> */
-    private readonly array $cases;
+    public private(set) array $cases;
 
     /** @var list<string> */
-    private readonly array $names;
+    public private(set) array $names;
 
     /** @var list<int|string> */
-    private readonly array $values;
+    public private(set) array $values;
 
     /** @var array<string, \BackedEnum> */
-    private readonly array $byName;
+    public private(set) array $byName;
 
     /** @var array<string, \BackedEnum> */
-    private readonly array $byValue;
+    public private(set) array $byValue;
 
     /** @var array<string, int|string> */
-    private readonly array $duplicateValues;
+    public private(set) array $duplicateValues;
+
+    /**
+     * 是否存在重复 backing value。
+     */
+    public bool $hasDuplicates {
+        get => $this->duplicateValues !== [];
+    }
 
     /**
      * @param list<\BackedEnum> $cases
@@ -99,30 +106,6 @@ final class EnumIndex
         return EnumTranslationKey::valueKey($value);
     }
 
-    /**
-     * @return list<\BackedEnum>
-     */
-    public function cases(): array
-    {
-        return $this->cases;
-    }
-
-    /**
-     * @return list<string>
-     */
-    public function names(): array
-    {
-        return $this->names;
-    }
-
-    /**
-     * @return list<int|string>
-     */
-    public function values(): array
-    {
-        return $this->values;
-    }
-
     public function caseByName(string $name): ?\BackedEnum
     {
         return $this->byName[$name] ?? null;
@@ -138,14 +121,6 @@ final class EnumIndex
         }
 
         return $this->byValue[self::valueKey($value)] ?? null;
-    }
-
-    /**
-     * @return array<string, int|string>
-     */
-    public function duplicateValues(): array
-    {
-        return $this->duplicateValues;
     }
 
     public function hasDuplicateValue(int|string $value): bool
